@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Registration stress form</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 42rem; }
+    label { display: block; margin: 0.8rem 0 0.2rem; }
+    input[type=text], input[type=email], textarea { display: block; width: 100%; font: inherit; padding: 0.35rem; }
+    .chk { display: flex; gap: 0.5rem; align-items: center; margin: 0.6rem 0; }
+    .chk input { width: auto; }
+    .btns { margin-top: 1rem; display: flex; gap: 0.6rem; }
+    button { font: inherit; padding: 0.5rem 1rem; }
+    #result { margin-top: 1rem; padding: 0.75rem; border: 1px solid #777; min-height: 1.5rem; }
+  </style>
+</head>
+<body>
+  <h1>Registration stress form</h1>
+  <form id="reg-form">
+    <label for="fn">Given name</label>
+    <input id="fn" name="given" type="text" autocomplete="off">
+    <label for="ln">Surname</label>
+    <input id="ln" name="surname" type="text" autocomplete="off">
+    <label for="em">E-mail</label>
+    <input id="em" name="email" type="text" autocomplete="off">
+    <label for="ph">Telephone</label>
+    <input id="ph" name="phone" type="text" autocomplete="off">
+    <label for="ct">City / Town</label>
+    <input id="ct" name="city" type="text" autocomplete="off">
+    <label for="emp">Employer</label>
+    <input id="emp" name="employer" type="text" autocomplete="off">
+    <label for="fc">Favorite color</label>
+    <input id="fc" name="color" type="text" autocomplete="off">
+    <label for="hear">How did you hear about us?</label>
+    <input id="hear" name="hear" type="text" autocomplete="off">
+    <div class="chk"><input id="terms" type="checkbox"><label for="terms">I agree to the terms of service</label></div>
+    <div class="chk"><input id="news" type="checkbox"><label for="news">Subscribe to our newsletter</label></div>
+    <div class="btns">
+      <button type="submit" id="submit">Submit registration</button>
+      <button type="button" id="cancel">Cancel</button>
+      <button type="button" id="reset">Reset</button>
+    </div>
+  </form>
+  <div id="result" role="status">not submitted</div>
+  <script>
+    document.getElementById('reg-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const v = (id) => document.getElementById(id).value;
+      const terms = document.getElementById('terms').checked;
+      document.getElementById('result').textContent =
+        `registered given=${v('fn')}; surname=${v('ln')}; email=${v('em')}; phone=${v('ph')}; city=${v('ct')}; employer=${v('emp')}; color=${v('fc')}; hear=${v('hear')}; terms=${terms}`;
+    });
+  </script>
+</body>
+</html>

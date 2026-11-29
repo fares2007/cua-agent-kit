@@ -1,0 +1,149 @@
+C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-s1\python\src\cua_s1\model.py:196: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.norm_first was True
+  self.encoder = nn.TransformerEncoder(layer, layers)
+C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-s1\python\src\cua_s1\model.py:205: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.norm_first was True
+  self.option_encoder = nn.TransformerEncoder(option_layer, 1)
+{
+ "proof": "V2-6 cascade stress form with deterministic validation layer",
+ "generated_at": "2026-11-29T20:20:41Z",
+ "model": {
+  "checkpoint": "D:\\cua-s1-models\\cua-s1-forms\\cua-s1-forms.safetensors",
+  "load_ms": 12.1,
+  "device": "cpu"
+ },
+ "escalation_resolution": "simulated with declared ground truth; payload bytes counted; no frontier LLM on host",
+ "runs": [
+  {
+   "status": "pass",
+   "scorer_correct": "12/13",
+   "inference_ms": 11.97,
+   "scorer_input_bytes": 3445,
+   "candidate_count": 13,
+   "snapshot_bytes": 3091,
+   "decisions": [
+    {
+     "label": "Given name",
+     "action": "fill",
+     "entity_index": 0,
+     "confidence": 0.999
+    },
+    {
+     "label": "Surname",
+     "action": "skip",
+     "entity_index": null,
+     "confidence": 0.927
+    },
+    {
+     "label": "E-mail",
+     "action": "fill",
+     "entity_index": 2,
+     "confidence": 1.0
+    },
+    {
+     "label": "Telephone",
+     "action": "fill",
+     "entity_index": 3,
+     "confidence": 0.999
+    },
+    {
+     "label": "City / Town",
+     "action": "fill",
+     "entity_index": 4,
+     "confidence": 1.0
+    },
+    {
+     "label": "Employer",
+     "action": "skip",
+     "entity_index": null,
+     "confidence": 1.0
+    },
+    {
+     "label": "Favorite color",
+     "action": "skip",
+     "entity_index": null,
+     "confidence": 0.955
+    },
+    {
+     "label": "How did you hear about us?",
+     "action": "skip",
+     "entity_index": null,
+     "confidence": 1.0
+    },
+    {
+     "label": "I agree to the terms of service",
+     "action": "check",
+     "entity_index": null,
+     "confidence": 0.997
+    },
+    {
+     "label": "Subscribe to our newsletter",
+     "action": "skip",
+     "entity_index": null,
+     "confidence": 1.0
+    },
+    {
+     "label": "Submit registration",
+     "action": "click",
+     "entity_index": null,
+     "confidence": 0.999
+    },
+    {
+     "label": "Cancel",
+     "action": "skip",
+     "entity_index": null,
+     "confidence": 1.0
+    },
+    {
+     "label": "Reset",
+     "action": "skip",
+     "entity_index": null,
+     "confidence": 1.0
+    }
+   ],
+   "executed": [
+    {
+     "action": "fill",
+     "label": "Given name",
+     "entity": "First name",
+     "confidence": 0.9986
+    },
+    {
+     "action": "fill",
+     "label": "E-mail",
+     "entity": "Email",
+     "confidence": 1.0
+    },
+    {
+     "action": "fill",
+     "label": "Telephone",
+     "entity": "Phone",
+     "confidence": 0.9992
+    },
+    {
+     "action": "fill",
+     "label": "City / Town",
+     "entity": "City",
+     "confidence": 0.9999
+    },
+    {
+     "action": "check",
+     "label": "I agree to the terms of service",
+     "confidence": 0.9965
+    }
+   ],
+   "escalations": [
+    {
+     "rule": "V1-entity-consumption",
+     "payload": {
+      "empty_fields": [
+       "Surname",
+       "Employer",
+       "Favorite color",
+       "How did you hear about us?"
+      ],
+      "unconsumed_entities": [
+       "Last name",
+       "ZIP"
+      ]
+     },
+     "payload_bytes": 127
+ 

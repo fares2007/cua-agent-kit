@@ -1,0 +1,9 @@
+{
+ "direct_pass": true,
+ "entities_bytes": 107,
+ "initial_snapshot_bytes": 554,
+ "action_receipt_bytes": 63,
+ "final_snapshot_bytes": 1321,
+ "frontier_input_bytes_est": 2137,
+ "actions": 7
+}
