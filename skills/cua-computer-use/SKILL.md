@@ -7,6 +7,10 @@ description: Operate real GUI applications through the cua-driver MCP server or 
 
 Cua Driver (`cua-driver`, from trycua/cua) is an accessibility-first computer-use driver. Prefer an application API, CLI, or file operation when one can satisfy the task. Use GUI control only when the outcome lives in a window.
 
+## Structured refusals are guidance — follow next_call
+
+cua-driver errors are part of the tool contract, not dead ends. When a call is refused with structured fields like `next_call`/`suggestion`, that is the driver telling you the exact safe way to proceed. Example proven in the kit evals: `hotkey` Ctrl+N on modern Notepad fails with `xaml_accelerator_not_found` because XAML targets ignore injected background keys and Notepad advertises no UIA accelerator — the refusal names `allow_foreground_fallback:true` as the explicit per-call opt-in. Retrying with it succeeds (focus is borrowed and restored, reported in the result). Never treat a structured refusal as final failure before reading its recovery fields; equally, never bypass them with your own foreground tricks — the ladder exists to protect the user's focus and prevent double-fired input.
+
 ## Setup facts
 
 - MCP command: the **absolute** path to `cua-driver` with args `["mcp"]`. Do not use bare `cua-driver` in GUI-launched agent configs; it is often not on that app's PATH.

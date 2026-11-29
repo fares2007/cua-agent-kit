@@ -650,6 +650,18 @@ def task_notepad_hotkey_ctrl_n(ctx: EvalContext) -> dict[str, Any]:
             {"pid": win.pid, "window_id": win.window_id, "keys": ["ctrl", "n"]},
             timeout=15,
         )
+        escalated = False
+        if not tool_ok(result) and "allow_foreground_fallback" in tool_error_text(result):
+            # Follow the driver's machine-readable escalation guidance exactly as a
+            # well-behaved agent would: modern Notepad exposes no UIA accelerator for
+            # Ctrl+N, so the driver refuses background-only delivery and names the
+            # explicit per-call foreground opt-in as next_call.
+            escalated = True
+            result = ctx.call(
+                "hotkey",
+                {"pid": win.pid, "window_id": win.window_id, "keys": ["ctrl", "n"], "allow_foreground_fallback": True},
+                timeout=15,
+            )
         hotkey_error = tool_error_text(result) if not tool_ok(result) else ""
         time.sleep(0.8)
         try:
@@ -660,7 +672,7 @@ def task_notepad_hotkey_ctrl_n(ctx: EvalContext) -> dict[str, Any]:
             if hotkey_error:
                 raise TaskFailure(f"Ctrl+N did not create a tab; hotkey error: {hotkey_error}")
             raise TaskFailure("Ctrl+N completed but the Notepad tab count did not increase")
-        return {"tab_count_before": before, "tab_count_after": after}
+        return {"tab_count_before": before, "tab_count_after": after, "foreground_escalation": escalated}
     finally:
         cleanup_notepad_window(ctx, win, [marker])
 
