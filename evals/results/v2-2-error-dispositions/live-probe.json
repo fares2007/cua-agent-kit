@@ -1,0 +1,71 @@
+{
+  "window": {
+    "pid": 46148,
+    "window_id": 3607592
+  },
+  "cases": {
+    "invalid_drill": {
+      "ok": false,
+      "code": "invalid_drill_ref",
+      "effect": null,
+      "disposition": {
+        "delivery": "not_delivered",
+        "retry": "safe"
+      },
+      "recovery": null,
+      "text": "invalid_drill_ref; drill ref must have the form d<row>-<8 hex digits>; got \"not-a-ref\". Take a fresh skeleton and copy the drill value exactly."
+    },
+    "stale_drill": {
+      "ok": false,
+      "code": "stale_drill_ref",
+      "effect": null,
+      "disposition": {
+        "delivery": "not_delivered",
+        "retry": "safe"
+      },
+      "recovery": {
+        "requires_fresh_snapshot": true,
+        "retryable": true,
+        "strategy": "refresh_snapshot_then_retry_original"
+      },
+      "text": "stale_drill_ref; drill ref d999999-deadbeef is stale: the fresh tree has no row 999999. Take a new skeleton."
+    },
+    "stale_element_token": {
+      "ok": false,
+      "code": "stale_element_token",
+      "effect": null,
+      "disposition": {
+        "delivery": "not_delivered",
+        "retry": "safe"
+      },
+      "recovery": {
+        "requires_fresh_snapshot": true,
+        "retryable": true,
+        "strategy": "refresh_snapshot_then_retry_original"
+      },
+      "text": "stale_element_token; element_token is stale; call get_window_state again to refresh; pid 46148 has no current snapshot in this session. Snapshots belong to the session that read them, and an unnamed one-shot CLI call's session ends with that call, so pass the same \"session\" label to get_window_state"
+    },
+    "missing_action_target": {
+      "ok": false,
+      "code": "tool_invocation_failed",
+      "effect": null,
+      "disposition": {
+        "delivery": "not_delivered",
+        "retry": "safe"
+      },
+      "recovery": null,
+      "text": "tool_invocation_failed"
+    },
+    "unknown_tool": {
+      "ok": false,
+      "code": "permission_denied",
+      "effect": null,
+      "disposition": {
+        "delivery": "not_delivered",
+        "retry": "safe"
+      },
+      "recovery": null,
+      "text": "permission_denied"
+    }
+  }
+}
