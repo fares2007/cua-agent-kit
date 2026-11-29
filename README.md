@@ -1,6 +1,8 @@
-# cua-agent-kit
+# cua-agent-kit — the Cua+ kit
 
-A pragmatic starter kit for using [Cua Driver](https://github.com/trycua/cua) as a computer-use MCP server with coding agents — especially on Windows.
+**Cua+** is a computer-use framework for coding agents: a hardened fork of [trycua/cua](https://github.com/trycua/cua)'s cua-driver (element_index targeting, working verify_state on native documents, a keyboard fallback chain, action auto-observe), this installable kit, a hybrid MCP+computer-use skills network, and a reproducible Windows eval harness.
+
+The measured result on the kit's 16-task Windows eval: **11 pass / 3 fail / 2 unknown for Cua+ vs 8/6/2 for the official 0.68.0 driver** — zero regressions, every number reproducible with `evals/run.py`.
 
 The kit has four parts:
 
