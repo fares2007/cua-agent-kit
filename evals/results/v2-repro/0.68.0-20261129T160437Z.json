@@ -1,0 +1,45 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-11-29T16:04:12.394030+00:00",
+  "finished_at": "2026-11-29T16:04:37.052551+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-6a31a9f8",
+  "tasks": [
+    {
+      "task_id": "notepad-press-key-enter",
+      "title": "Notepad press_key Return inserts newline",
+      "status": "unknown",
+      "duration_s": 4.084,
+      "error": "new Notepad window opened with 5 tabs instead of one blank tab",
+      "details": {}
+    },
+    {
+      "task_id": "notepad-scroll-long-document",
+      "title": "Scroll a long Notepad document",
+      "status": "fail",
+      "duration_s": 14.538,
+      "error": "screenshot did not change after scroll: {'width': 1200, 'height': 640, 'sampled_pixels': 170496, 'mean_abs_delta': 0.0, 'changed_fraction': 0.0}",
+      "details": {}
+    },
+    {
+      "task_id": "paint-pixel-click-tool",
+      "title": "Paint pixel click selects a tool",
+      "status": "fail",
+      "duration_s": 5.56,
+      "error": "pixel click did not select the Pencil tool",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 2,
+    "unknown": 1,
+    "total": 3,
+    "duration_s": 24.658
+  }
+}
