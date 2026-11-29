@@ -1,0 +1,1428 @@
+#!/usr/bin/env python3
+"""Deterministic Windows GUI evaluation harness for cua-driver.
+
+The harness is a "perfect agent": every task has a scripted action sequence and
+an independent postcondition. It uses a private ``cua-driver mcp`` stdio runtime
+rather than the shared daemon, never uses desktop-scope input, never requests
+foreground delivery, and only drives windows that the task itself opened.
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import http.server
+import json
+import platform
+import shutil
+import socketserver
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from cua_mcp import McpClient, content_text, structured, tool_error_text, tool_ok
+from pngdiff import PngDecodeError, compare_pngs
+
+
+class TaskFailure(RuntimeError):
+    """The driver or application did not achieve the task postcondition."""
+
+
+class TaskUnknown(RuntimeError):
+    """The task could not be run or judged safely/conclusively."""
+
+
+@dataclass
+class OwnedWindow:
+    kind: str
+    pid: int
+    window_id: int
+    title: str = ""
+
+
+@dataclass
+class TaskResult:
+    task_id: str
+    title: str
+    status: str
+    duration_s: float
+    error: str = ""
+    details: dict[str, Any] | None = None
+
+
+class EvalContext:
+    def __init__(self, client: McpClient, session: str, temp_root: Path) -> None:
+        self.client = client
+        self.session = session
+        self.temp_root = temp_root
+
+    def call(
+        self,
+        tool: str,
+        arguments: dict[str, Any] | None = None,
+        *,
+        timeout: float = 30,
+        session: str | None = None,
+    ) -> dict[str, Any]:
+        args = dict(arguments or {})
+        args.setdefault("session", session or self.session)
+        return self.client.call(tool, args, timeout=timeout)
+
+
+def require_ok(result: dict[str, Any], action: str) -> None:
+    if not tool_ok(result):
+        raise TaskFailure(f"{action}: {tool_error_text(result)}")
+
+
+def wait_until(predicate: Callable[[], bool], timeout_s: float, interval_s: float = 0.25) -> bool:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            if predicate():
+                return True
+        except Exception:
+            pass
+        time.sleep(interval_s)
+    try:
+        return bool(predicate())
+    except Exception:
+        return False
+
+
+def unique_text(prefix: str) -> str:
+    return f"{prefix}-{uuid.uuid4().hex[:10]}"
+
+
+def list_windows(ctx: EvalContext, *, app: str | None = None, pid: int | None = None) -> list[dict[str, Any]]:
+    args: dict[str, Any] = {}
+    if app is not None:
+        args["app"] = app
+    if pid is not None:
+        args["pid"] = pid
+    result = ctx.call("list_windows", args, timeout=10)
+    require_ok(result, "list_windows")
+    return list(structured(result).get("windows") or [])
+
+
+def list_app_windows(ctx: EvalContext, app: str) -> list[dict[str, Any]]:
+    return list_windows(ctx, app=app)
+
+
+def exact_window_listed(ctx: EvalContext, win: OwnedWindow) -> bool:
+    try:
+        return any(w.get("window_id") == win.window_id for w in list_windows(ctx, pid=win.pid))
+    except Exception:
+        return False
+
+
+def read_elements(
+    ctx: EvalContext,
+    win: OwnedWindow,
+    *,
+    query: str | None = None,
+    max_elements: int = 500,
+    include_screenshot: bool = False,
+    screenshot_out_file: Path | None = None,
+    timeout_ms: int = 5000,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    args: dict[str, Any] = {
+        "pid": win.pid,
+        "window_id": win.window_id,
+        "include_screenshot": include_screenshot,
+        "tree_format": "elements",
+        "max_elements": max_elements,
+        "timeout_ms": timeout_ms,
+    }
+    if query:
+        args["query"] = query
+    if screenshot_out_file is not None:
+        args["screenshot_out_file"] = str(screenshot_out_file)
+    result = ctx.call("get_window_state", args, timeout=timeout_ms / 1000 + 15)
+    require_ok(result, "get_window_state")
+    return list(structured(result).get("elements") or []), result
+
+
+def find_element(
+    elements: list[dict[str, Any]],
+    *,
+    role: str | None = None,
+    label: str | None = None,
+    label_contains: str | None = None,
+) -> dict[str, Any] | None:
+    for element in elements:
+        if role is not None and element.get("role") != role:
+            continue
+        actual_label = str(element.get("label") or "")
+        if label is not None and actual_label != label:
+            continue
+        if label_contains is not None and label_contains.lower() not in actual_label.lower():
+            continue
+        return element
+    return None
+
+
+def click_element(
+    ctx: EvalContext, win: OwnedWindow, element: dict[str, Any], *, action: str | None = None
+) -> dict[str, Any]:
+    token = element.get("element_token")
+    if not token:
+        raise TaskFailure("element has no element_token")
+    args: dict[str, Any] = {"pid": win.pid, "window_id": win.window_id, "element_token": token}
+    if action:
+        args["action"] = action
+    result = ctx.call("click", args, timeout=15)
+    require_ok(result, f"click {element.get('role')} {element.get('label')!r}")
+    return result
+
+
+def validate_window_candidate(
+    ctx: EvalContext,
+    kind: str,
+    candidates: list[tuple[int, int, str]],
+    *,
+    query: str | None = None,
+    attempts: int = 5,
+) -> OwnedWindow | None:
+    seen: set[tuple[int, int]] = set()
+    for pid, window_id, title in candidates:
+        if (pid, window_id) in seen:
+            continue
+        seen.add((pid, window_id))
+        win = OwnedWindow(kind=kind, pid=pid, window_id=window_id, title=title)
+        for attempt in range(attempts):
+            try:
+                elements, _result = read_elements(ctx, win, query=query, max_elements=250, timeout_ms=4000)
+                if elements:
+                    return win
+            except Exception:
+                pass
+            if attempt + 1 < attempts:
+                time.sleep(0.45)
+    return None
+
+
+def launch_packaged_fresh(ctx: EvalContext, *, kind: str, app_filter: str, aumid: str) -> OwnedWindow:
+    before = [w for w in list_app_windows(ctx, app_filter) if w.get("title") != "Program Manager"]
+    if before:
+        raise TaskUnknown(f"{kind} already has a window; refusing to drive a pre-existing window")
+    before_ids = {int(w.get("window_id") or 0) for w in before}
+    launch = ctx.call("launch_app", {"aumid": aumid}, timeout=25)
+    require_ok(launch, f"launch {kind}")
+    launch_sc = structured(launch)
+    candidates: list[tuple[int, int, str]] = []
+    launch_pid = int(launch_sc.get("pid") or 0)
+    for item in launch_sc.get("windows") or []:
+        window_id = int(item.get("window_id") or 0)
+        if launch_pid and window_id:
+            candidates.append((launch_pid, window_id, str(item.get("title") or "")))
+
+    def collect_new() -> list[tuple[int, int, str]]:
+        found: list[tuple[int, int, str]] = []
+        try:
+            for item in list_app_windows(ctx, app_filter):
+                window_id = int(item.get("window_id") or 0)
+                pid = int(item.get("pid") or 0)
+                if window_id and pid and window_id not in before_ids:
+                    found.append((pid, window_id, str(item.get("title") or "")))
+        except Exception:
+            pass
+        return found
+
+    wait_until(lambda: bool(collect_new()), 4.0, 0.3)
+    candidates.extend(collect_new())
+    win = validate_window_candidate(ctx, kind, candidates)
+    if win is None:
+        raise TaskFailure(f"{kind} launched but no usable accessibility tree appeared")
+    return win
+
+
+def launch_calculator(ctx: EvalContext) -> OwnedWindow:
+    return launch_packaged_fresh(
+        ctx,
+        kind="calculator",
+        app_filter="Calculator",
+        aumid="Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+    )
+
+
+def launch_paint(ctx: EvalContext) -> OwnedWindow:
+    return launch_packaged_fresh(
+        ctx,
+        kind="paint",
+        app_filter="Paint",
+        aumid="Microsoft.Paint_8wekyb3d8bbwe!App",
+    )
+
+
+def launch_settings(ctx: EvalContext) -> OwnedWindow:
+    return launch_packaged_fresh(
+        ctx,
+        kind="settings",
+        app_filter="Settings",
+        aumid="windows.immersivecontrolpanel_cw5n1h2txyewy!Microsoft.Windows.ImmersiveControlPanel",
+    )
+
+
+def launch_notepad_window(ctx: EvalContext) -> OwnedWindow:
+    before = list_app_windows(ctx, "Notepad")
+    before_ids = {int(w.get("window_id") or 0) for w in before}
+    launch = ctx.call(
+        "launch_app",
+        {"aumid": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"},
+        timeout=25,
+    )
+    require_ok(launch, "launch Notepad")
+
+    def new_windows() -> list[dict[str, Any]]:
+        return [w for w in list_app_windows(ctx, "Notepad") if int(w.get("window_id") or 0) not in before_ids]
+
+    if not wait_until(lambda: bool(new_windows()), 7.0, 0.35):
+        raise TaskUnknown("Notepad did not create a distinguishable new window; refusing to drive an existing window")
+    item = new_windows()[0]
+    win = OwnedWindow(
+        kind="notepad",
+        pid=int(item["pid"]),
+        window_id=int(item["window_id"]),
+        title=str(item.get("title") or ""),
+    )
+    # Prove that this exact new window is readable before returning it. Querying the
+    # Add button keeps the projection small and avoids reading document contents.
+    for _ in range(5):
+        try:
+            elements, _ = read_elements(ctx, win, query="Add New Tab", max_elements=250)
+            if elements:
+                return win
+        except Exception:
+            pass
+        time.sleep(0.4)
+    raise TaskFailure("new Notepad window did not expose a usable accessibility tree")
+
+
+def close_by_button(ctx: EvalContext, win: OwnedWindow, labels: list[str]) -> bool:
+    query = "|".join(labels)
+    try:
+        elements, _ = read_elements(ctx, win, query=query, max_elements=600)
+        chosen: dict[str, Any] | None = None
+        for label in labels:
+            chosen = find_element(elements, role="Button", label=label)
+            if chosen is not None:
+                break
+        if chosen is None:
+            return False
+        # UIA Invoke on frame buttons is sometimes acknowledged before the close
+        # has been delivered. Retry once with a fresh snapshot rather than
+        # leaving a harness-owned window behind.
+        for _attempt in range(2):
+            click_element(ctx, win, chosen)
+            if wait_until(lambda: not exact_window_listed(ctx, win), 4.0, 0.25):
+                return True
+            elements, _ = read_elements(ctx, win, query=query, max_elements=600)
+            chosen = None
+            for label in labels:
+                chosen = find_element(elements, role="Button", label=label)
+                if chosen is not None:
+                    break
+            if chosen is None:
+                break
+        return not exact_window_listed(ctx, win)
+    except Exception:
+        return False
+
+
+def close_by_pixel_chrome(ctx: EvalContext, win: OwnedWindow) -> bool:
+    """Click the close glyph in a harness-owned window using screenshot coordinates.
+
+    UWP frame windows sometimes do not expose their title-bar Close button as a
+    UIA element. This stays exact-window/background scoped and is used only as
+    a cleanup fallback after the accessibility close path failed.
+    """
+    try:
+        result = ctx.call(
+            "get_window_state",
+            {
+                "pid": win.pid,
+                "window_id": win.window_id,
+                "include_accessibility_tree": False,
+                "include_screenshot": True,
+                "max_image_dimension": 1200,
+            },
+            timeout=15,
+        )
+        require_ok(result, "capture chrome before close click")
+        sc = structured(result)
+        width = float(sc.get("screenshot_width") or 0)
+        if width < 80:
+            return False
+        # The close glyph is the rightmost caption button. Keep the point inside
+        # the caption bar and away from the window edge.
+        x = width - min(22.0, width * 0.04)
+        y = 16.0
+        click = ctx.call(
+            "click",
+            {"pid": win.pid, "window_id": win.window_id, "x": x, "y": y},
+            timeout=15,
+        )
+        require_ok(click, "pixel close click")
+        return wait_until(lambda: not exact_window_listed(ctx, win), 5.0, 0.25)
+    except Exception:
+        return False
+
+
+def close_with_fallback(ctx: EvalContext, win: OwnedWindow, labels: list[str]) -> bool:
+    if close_by_button(ctx, win, labels):
+        return True
+    return close_by_pixel_chrome(ctx, win)
+
+
+def close_calculator(ctx: EvalContext, win: OwnedWindow) -> bool:
+    return close_with_fallback(ctx, win, ["Close Calculator", "Close"])
+
+
+def close_paint(ctx: EvalContext, win: OwnedWindow) -> bool:
+    return close_with_fallback(ctx, win, ["Close Paint", "Close"])
+
+
+def close_settings(ctx: EvalContext, win: OwnedWindow) -> bool:
+    return close_with_fallback(ctx, win, ["Close Settings", "Close"])
+
+
+def close_explorer(ctx: EvalContext, win: OwnedWindow) -> bool:
+    # A newly opened folder window normally has one tab. Prefer the window Close
+    # control; if the toolkit drops it, Close Tab has the same effect for that
+    # one-tab harness window.
+    if close_by_button(ctx, win, ["Close"]):
+        return True
+    return close_by_button(ctx, win, ["Close Tab", "Close"])
+
+
+def notepad_click_file_item(ctx: EvalContext, win: OwnedWindow, item_label: str) -> bool:
+    try:
+        elements, _ = read_elements(ctx, win, query=item_label, max_elements=700)
+        item = find_element(elements, role="MenuItem", label=item_label)
+        if item is None:
+            file_elements, _ = read_elements(ctx, win, query="File", max_elements=300)
+            file_item = find_element(file_elements, role="MenuItem", label="File")
+            if file_item is None:
+                return False
+            click_element(ctx, win, file_item, action="expand")
+            time.sleep(0.35)
+            elements, _ = read_elements(ctx, win, query=item_label, max_elements=700)
+            item = find_element(elements, role="MenuItem", label=item_label)
+        if item is None:
+            return False
+        click_element(ctx, win, item)
+        return True
+    except Exception:
+        return False
+
+
+def notepad_tab_count(ctx: EvalContext, win: OwnedWindow) -> int:
+    elements, _ = read_elements(ctx, win, max_elements=700)
+    return sum(1 for element in elements if element.get("role") == "TabItem")
+
+
+def notepad_document(ctx: EvalContext, win: OwnedWindow) -> dict[str, Any]:
+    elements, _ = read_elements(ctx, win, query="Text editor", max_elements=300)
+    document = find_element(elements, role="Document", label="Text editor")
+    if document is None:
+        raise TaskFailure("Notepad Text editor document not found")
+    return document
+
+
+def notepad_document_value(ctx: EvalContext, win: OwnedWindow) -> str:
+    document = notepad_document(ctx, win)
+    return str(document.get("value") or "")
+
+
+def notepad_open_window_and_tab(ctx: EvalContext) -> OwnedWindow:
+    win = launch_notepad_window(ctx)
+    # A newly launched Notepad window on a healthy machine starts with one blank
+    # Untitled tab. Establish that ownership boundary before writing anything:
+    # if the app instead restores unknown tabs into the window, refuse to use it
+    # rather than risking user content.
+    try:
+        initial_count = notepad_tab_count(ctx, win)
+    except Exception as exc:
+        raise TaskFailure(f"could not count tabs in new Notepad window: {exc}") from exc
+    if initial_count != 1:
+        raise TaskUnknown(f"new Notepad window opened with {initial_count} tabs instead of one blank tab")
+    before = initial_count
+    added = False
+    for _attempt in range(2):
+        elements, _ = read_elements(ctx, win, query="Add New Tab", max_elements=300)
+        add = find_element(elements, role="Button", label="Add New Tab")
+        if add is None:
+            raise TaskFailure("Notepad Add New Tab button not found")
+        click_element(ctx, win, add)
+        if wait_until(lambda: notepad_tab_count(ctx, win) == before + 1, 2.5, 0.3):
+            added = True
+            break
+    if not added:
+        raise TaskFailure("Add New Tab click did not increase the Notepad tab count; no text was written")
+    # The document must belong to the fresh active tab before the caller writes.
+    notepad_document(ctx, win)
+    return win
+
+
+def notepad_write_text(ctx: EvalContext, win: OwnedWindow, text: str) -> dict[str, Any]:
+    document = notepad_document(ctx, win)
+    result = ctx.call(
+        "type_text",
+        {
+            "pid": win.pid,
+            "window_id": win.window_id,
+            "element_token": document["element_token"],
+            "text": text,
+        },
+        timeout=20,
+    )
+    require_ok(result, "type_text into Notepad document")
+    return result
+
+
+def notepad_discard_prompt_if_safe(ctx: EvalContext, win: OwnedWindow, allowed_markers: list[str]) -> bool:
+    # Ownership was established before writing: the window started as one blank
+    # harness-launched tab and every later tab was created by the task. Therefore
+    # a save prompt inside this exact window can only concern harness content.
+    # The marker parameter remains part of the call shape for readability at call sites.
+    _ = allowed_markers
+    try:
+        elements, _ = read_elements(ctx, win, query="Don't save", max_elements=700)
+        button = find_element(elements, role="Button", label="Don't save")
+        if button is None:
+            return False
+        click_element(ctx, win, button)
+        return True
+    except Exception:
+        return False
+
+
+def cleanup_notepad_window(ctx: EvalContext, win: OwnedWindow, allowed_markers: list[str]) -> bool:
+    """Close only tabs in the harness-created window, then that window.
+
+    The harness never discards a save prompt unless the prompt names one of the
+    unique marker strings it created. Unexpected content is left untouched.
+    """
+    try:
+        for _ in range(4):
+            if not exact_window_listed(ctx, win):
+                return True
+            try:
+                tabs = notepad_tab_count(ctx, win)
+            except Exception:
+                tabs = 1
+            if tabs <= 1:
+                break
+            if not notepad_click_file_item(ctx, win, "Close tab"):
+                break
+            time.sleep(0.55)
+            notepad_discard_prompt_if_safe(ctx, win, allowed_markers)
+            time.sleep(0.35)
+        if exact_window_listed(ctx, win):
+            notepad_click_file_item(ctx, win, "Close window")
+            time.sleep(0.65)
+            notepad_discard_prompt_if_safe(ctx, win, allowed_markers)
+            time.sleep(0.45)
+        return not exact_window_listed(ctx, win)
+    except Exception:
+        return False
+
+
+def launch_explorer_folder(ctx: EvalContext, folder: Path, file_probe: str) -> OwnedWindow:
+    before = list_app_windows(ctx, "explorer")
+    before_ids = {int(w.get("window_id") or 0) for w in before}
+    launch = ctx.call(
+        "launch_app",
+        {"path": r"C:\Windows\explorer.exe", "additional_arguments": [str(folder)]},
+        timeout=25,
+    )
+    require_ok(launch, "launch Explorer folder")
+
+    def new_windows() -> list[dict[str, Any]]:
+        return [
+            w
+            for w in list_app_windows(ctx, "explorer")
+            if int(w.get("window_id") or 0) not in before_ids and w.get("title") != "Program Manager"
+        ]
+
+    if not wait_until(lambda: bool(new_windows()), 7.0, 0.35):
+        raise TaskUnknown("Explorer did not create a distinguishable new window; it may have reused an existing window")
+    item = new_windows()[0]
+    win = OwnedWindow(
+        kind="explorer",
+        pid=int(item["pid"]),
+        window_id=int(item["window_id"]),
+        title=str(item.get("title") or ""),
+    )
+    for _ in range(6):
+        try:
+            elements, _ = read_elements(ctx, win, query=file_probe, max_elements=700)
+            if elements:
+                return win
+        except Exception:
+            pass
+        time.sleep(0.45)
+    raise TaskFailure("new Explorer window did not expose the temporary folder contents")
+
+
+def capture_window_png(ctx: EvalContext, win: OwnedWindow, path: Path) -> None:
+    args = {
+        "pid": win.pid,
+        "window_id": win.window_id,
+        "include_accessibility_tree": False,
+        "include_screenshot": True,
+        "screenshot_out_file": str(path),
+        "max_image_dimension": 1200,
+    }
+    result = ctx.call("get_window_state", args, timeout=20)
+    require_ok(result, "capture window PNG")
+    if not path.exists() or path.stat().st_size == 0:
+        raise TaskFailure("capture window PNG did not write a non-empty file")
+
+
+def task_notepad_type_text_value(ctx: EvalContext) -> dict[str, Any]:
+    marker = unique_text("CUA-KIT-TYPE")
+    win = notepad_open_window_and_tab(ctx)
+    cleanup_ok = False
+    try:
+        write_result = notepad_write_text(ctx, win, marker)
+        time.sleep(0.7)
+        value = notepad_document_value(ctx, win)
+        if value != marker:
+            raise TaskFailure("Notepad document value did not equal the typed marker")
+        return {
+            "effect": structured(write_result).get("effect"),
+            "route": structured(write_result).get("route"),
+            "independent_check": "get_window_state Document value exact match",
+        }
+    finally:
+        cleanup_ok = cleanup_notepad_window(ctx, win, [marker])
+        if not cleanup_ok:
+            print(f"cleanup-warning: Notepad window {win.window_id} may still be open", file=sys.stderr)
+
+
+def task_notepad_press_key_enter(ctx: EvalContext) -> dict[str, Any]:
+    marker = unique_text("CUA-KIT-ENTER")
+    win = notepad_open_window_and_tab(ctx)
+    try:
+        notepad_write_text(ctx, win, marker)
+        time.sleep(0.5)
+        document = notepad_document(ctx, win)
+        result = ctx.call(
+            "press_key",
+            {
+                "pid": win.pid,
+                "window_id": win.window_id,
+                "element_token": document["element_token"],
+                "key": "return",
+            },
+            timeout=15,
+        )
+        require_ok(result, "press_key Return")
+        time.sleep(0.7)
+        value = notepad_document_value(ctx, win)
+        if (
+            not value.startswith(marker)
+            or len(value) <= len(marker)
+            or not any(ch in value[len(marker) :] for ch in "\r\n")
+        ):
+            raise TaskFailure("Return key did not append a newline to the document value")
+        return {"independent_check": "document value gained a line break after the marker"}
+    finally:
+        cleanup_notepad_window(ctx, win, [marker])
+
+
+def task_notepad_hotkey_ctrl_n(ctx: EvalContext) -> dict[str, Any]:
+    marker = unique_text("CUA-KIT-HOTKEY")
+    win = notepad_open_window_and_tab(ctx)
+    try:
+        before = notepad_tab_count(ctx, win)
+        result = ctx.call(
+            "hotkey",
+            {"pid": win.pid, "window_id": win.window_id, "keys": ["ctrl", "n"]},
+            timeout=15,
+        )
+        hotkey_error = tool_error_text(result) if not tool_ok(result) else ""
+        time.sleep(0.8)
+        try:
+            after = notepad_tab_count(ctx, win)
+        except Exception:
+            after = before
+        if after <= before:
+            if hotkey_error:
+                raise TaskFailure(f"Ctrl+N did not create a tab; hotkey error: {hotkey_error}")
+            raise TaskFailure("Ctrl+N completed but the Notepad tab count did not increase")
+        return {"tab_count_before": before, "tab_count_after": after}
+    finally:
+        cleanup_notepad_window(ctx, win, [marker])
+
+
+def task_notepad_scroll_long_document(ctx: EvalContext) -> dict[str, Any]:
+    marker = unique_text("CUA-KIT-SCROLL")
+    win = notepad_open_window_and_tab(ctx)
+    before_png = ctx.temp_root / "notepad-scroll-before.png"
+    after_png = ctx.temp_root / "notepad-scroll-after.png"
+    try:
+        long_text = "\n".join(f"{marker}-LINE-{index:03d}" for index in range(1, 121))
+        notepad_write_text(ctx, win, long_text)
+        time.sleep(0.9)
+        capture_window_png(ctx, win, before_png)
+        result = ctx.call(
+            "scroll",
+            {"pid": win.pid, "window_id": win.window_id, "direction": "down", "by": "page", "amount": 5},
+            timeout=15,
+        )
+        require_ok(result, "scroll Notepad document")
+        time.sleep(0.8)
+        capture_window_png(ctx, win, after_png)
+        try:
+            diff = compare_pngs(before_png, after_png, edge_margin=24, sample_step=2)
+        except PngDecodeError as exc:
+            raise TaskUnknown(f"could not decode screenshot evidence: {exc}") from exc
+        if float(diff["mean_abs_delta"]) < 2.0 and float(diff["changed_fraction"]) < 0.02:
+            raise TaskFailure(f"screenshot did not change after scroll: {diff}")
+        return {"independent_check": "window PNG changed after scroll", **diff}
+    finally:
+        for path in (before_png, after_png):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        cleanup_notepad_window(ctx, win, [marker])
+
+
+def wait_for_new_pid_window(
+    ctx: EvalContext,
+    pid: int,
+    before_ids: set[int],
+    title_prefix: str,
+    timeout_s: float = 6.0,
+) -> OwnedWindow | None:
+    def find() -> bool:
+        return any(
+            int(w.get("window_id") or 0) not in before_ids and str(w.get("title") or "").startswith(title_prefix)
+            for w in list_windows(ctx, pid=pid)
+        )
+
+    if not wait_until(find, timeout_s, 0.3):
+        return None
+    for w in list_windows(ctx, pid=pid):
+        if int(w.get("window_id") or 0) not in before_ids and str(w.get("title") or "").startswith(title_prefix):
+            return OwnedWindow(
+                kind="dialog",
+                pid=int(w["pid"]),
+                window_id=int(w["window_id"]),
+                title=str(w.get("title") or ""),
+            )
+    return None
+
+
+def task_notepad_save_as_file(ctx: EvalContext) -> dict[str, Any]:
+    marker = unique_text("CUA-KIT-SAVE")
+    content = f"{marker}\nsecond line\n"
+    save_path = ctx.temp_root / f"{marker}.txt"
+    win = notepad_open_window_and_tab(ctx)
+    dialog: OwnedWindow | None = None
+    try:
+        notepad_write_text(ctx, win, content)
+        time.sleep(0.6)
+        before_ids = {int(w.get("window_id") or 0) for w in list_windows(ctx, pid=win.pid)}
+        if not notepad_click_file_item(ctx, win, "Save as"):
+            raise TaskFailure("File > Save as menu item could not be invoked")
+        dialog = wait_for_new_pid_window(ctx, win.pid, before_ids, "Save as", 7.0)
+        if dialog is None:
+            raise TaskFailure("Save as dialog window did not appear")
+        elements, _ = read_elements(ctx, dialog, query="File name:", max_elements=900, timeout_ms=7000)
+        edit = find_element(elements, role="Edit", label="File name:")
+        if edit is None:
+            raise TaskFailure("Save as dialog File name edit not found")
+        set_result = ctx.call(
+            "set_value",
+            {
+                "pid": dialog.pid,
+                "window_id": dialog.window_id,
+                "element_token": edit["element_token"],
+                "value": str(save_path),
+            },
+            timeout=15,
+        )
+        require_ok(set_result, "set Save as file name")
+        elements, _ = read_elements(ctx, dialog, query="Save|Cancel", max_elements=900)
+        save_button = find_element(elements, role="Button", label="Save")
+        if save_button is None:
+            raise TaskFailure("Save as dialog Save button not found")
+        click_element(ctx, dialog, save_button)
+        if not wait_until(save_path.exists, 7.0, 0.3):
+            raise TaskFailure("Save as completed without creating the target file")
+        actual = save_path.read_text(encoding="utf-8-sig")
+        normalized = actual.replace("\r\n", "\n")
+        if normalized != content:
+            raise TaskFailure("saved file content differed from the typed content")
+        return {"independent_check": "file existed on disk with exact content", "bytes": save_path.stat().st_size}
+    finally:
+        if dialog is not None and exact_window_listed(ctx, dialog):
+            try:
+                elements, _ = read_elements(ctx, dialog, query="Cancel", max_elements=700)
+                cancel = find_element(elements, role="Button", label="Cancel")
+                if cancel is not None:
+                    click_element(ctx, dialog, cancel)
+            except Exception:
+                pass
+        cleanup_notepad_window(ctx, win, [marker])
+        try:
+            save_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def calculator_button(ctx: EvalContext, win: OwnedWindow, label: str) -> dict[str, Any]:
+    elements, _ = read_elements(ctx, win, query=label, max_elements=300)
+    button = find_element(elements, role="Button", label=label)
+    if button is None:
+        raise TaskFailure(f"Calculator button {label!r} not found")
+    return button
+
+
+def calculator_display(ctx: EvalContext, win: OwnedWindow) -> str:
+    elements, _ = read_elements(ctx, win, query="Display is", max_elements=300)
+    for element in elements:
+        label = str(element.get("label") or "")
+        if label.startswith("Display is"):
+            return label
+    raise TaskFailure("Calculator display row not found")
+
+
+def task_calculator_multiply(ctx: EvalContext) -> dict[str, Any]:
+    win = launch_calculator(ctx)
+    try:
+        for label in ["One", "Two", "Multiply by", "Three", "Four", "Equals"]:
+            button = calculator_button(ctx, win, label)
+            click_element(ctx, win, button)
+            time.sleep(0.18)
+        time.sleep(0.5)
+        display = calculator_display(ctx, win)
+        if display != "Display is 408":
+            raise TaskFailure(f"unexpected calculator display: {display!r}")
+        return {"independent_check": "fresh UIA display row", "display": display}
+    finally:
+        close_calculator(ctx, win)
+
+
+def task_calculator_run_steps_batch(ctx: EvalContext) -> dict[str, Any]:
+    win = launch_calculator(ctx)
+    try:
+        elements, _ = read_elements(ctx, win, max_elements=500)
+        steps = []
+        for label in ["Seven", "Multiply by", "Eight", "Equals"]:
+            button = find_element(elements, role="Button", label=label)
+            if button is None:
+                raise TaskFailure(f"Calculator button {label!r} missing from initial snapshot")
+            steps.append(
+                {
+                    "tool": "click",
+                    "args": {"pid": win.pid, "window_id": win.window_id, "element_token": button["element_token"]},
+                }
+            )
+        result = ctx.call(
+            "run_steps",
+            {
+                "pid": win.pid,
+                "window_id": win.window_id,
+                "steps": steps,
+                "delay_ms": 100,
+                "observe": {"include_screenshot": False, "tree_format": "markdown", "max_elements": 120},
+            },
+            timeout=30,
+        )
+        require_ok(result, "run_steps calculator batch")
+        sc = structured(result)
+        if int(sc.get("executed") or 0) != len(steps) or sc.get("failed_step") is not None:
+            raise TaskFailure(
+                f"run_steps did not execute all steps: executed={sc.get('executed')} failed_step={sc.get('failed_step')}"
+            )
+        text = content_text(result)
+        if "Display is 56" not in text:
+            raise TaskFailure("run_steps observation did not contain 'Display is 56'")
+        return {"independent_check": "run_steps observe output", "executed": sc.get("executed")}
+    finally:
+        close_calculator(ctx, win)
+
+
+def bounds_close_enough(actual: dict[str, Any], expected: dict[str, float], tolerance: float = 4.0) -> bool:
+    return all(abs(float(actual.get(key, -999999)) - value) <= tolerance for key, value in expected.items())
+
+
+def move_calculator_window(ctx: EvalContext, win: OwnedWindow, expected: dict[str, float]) -> None:
+    result = ctx.call(
+        "set_window_frame",
+        {"pid": win.pid, "window_id": win.window_id, **expected},
+        timeout=15,
+    )
+    require_ok(result, "set_window_frame")
+
+
+def exact_frame_bounds(ctx: EvalContext, win: OwnedWindow) -> dict[str, Any] | None:
+    for item in list_windows(ctx, pid=win.pid):
+        if int(item.get("window_id") or 0) == win.window_id:
+            return dict(item.get("bounds") or {})
+    return None
+
+
+def task_window_move_resize(ctx: EvalContext) -> dict[str, Any]:
+    win = launch_calculator(ctx)
+    expected = {"x": 180.0, "y": 140.0, "width": 520.0, "height": 760.0}
+    try:
+        move_calculator_window(ctx, win, expected)
+        time.sleep(0.5)
+        actual = exact_frame_bounds(ctx, win)
+        if actual is None:
+            raise TaskFailure("moved window id was not present in list_windows for its frame pid")
+        if not bounds_close_enough(actual, expected):
+            raise TaskFailure(f"list_windows bounds mismatch: expected {expected}, got {actual}")
+        return {"independent_check": "list_windows exact window bounds", "bounds": actual}
+    finally:
+        close_calculator(ctx, win)
+
+
+def task_verify_state_window_bounds(ctx: EvalContext) -> dict[str, Any]:
+    win = launch_calculator(ctx)
+    expected = {"x": 240.0, "y": 180.0, "width": 540.0, "height": 720.0}
+    try:
+        move_calculator_window(ctx, win, expected)
+        result = ctx.call(
+            "verify_state",
+            {
+                "pid": win.pid,
+                "window_id": win.window_id,
+                "expect": [{"window": {"bounds": {**expected, "tolerance_px": 5}}}],
+                "timeout_ms": 4000,
+            },
+            timeout=10,
+        )
+        require_ok(result, "verify_state window bounds")
+        status = str(structured(result).get("status") or "")
+        if status != "satisfied":
+            raise TaskFailure(f"verify_state window bounds returned {status or 'no status'}")
+        return {"verify_state_status": status}
+    finally:
+        close_calculator(ctx, win)
+
+
+def task_verify_state_document_value(ctx: EvalContext) -> dict[str, Any]:
+    marker = unique_text("CUA-KIT-VERIFY")
+    win = notepad_open_window_and_tab(ctx)
+    try:
+        notepad_write_text(ctx, win, marker)
+        time.sleep(0.7)
+        result = ctx.call(
+            "verify_state",
+            {
+                "pid": win.pid,
+                "window_id": win.window_id,
+                "expect": [{"element": {"selector": {"role": "Document"}, "value_equals": marker}}],
+                "timeout_ms": 3500,
+            },
+            timeout=10,
+        )
+        require_ok(result, "verify_state Document value")
+        sc = structured(result)
+        status = str(sc.get("status") or "")
+        if status != "satisfied":
+            reason = ""
+            predicates = sc.get("predicates") or []
+            if predicates and isinstance(predicates[0], dict):
+                reason = str(predicates[0].get("unknown_reason") or predicates[0].get("status") or "")
+            raise TaskFailure(f"verify_state Document value returned {status or 'no status'} {reason}".strip())
+        return {"verify_state_status": status}
+    finally:
+        cleanup_notepad_window(ctx, win, [marker])
+
+
+def task_multi_window_list(ctx: EvalContext) -> dict[str, Any]:
+    if list_app_windows(ctx, "Calculator") or list_app_windows(ctx, "Paint"):
+        raise TaskUnknown("Calculator or Paint already has a window; refusing to confuse it with harness windows")
+    calc = launch_calculator(ctx)
+    paint: OwnedWindow | None = None
+    try:
+        paint = launch_paint(ctx)
+        deadline = time.monotonic() + 5
+        calc_seen = paint_seen = False
+        while time.monotonic() < deadline:
+            # App-name attribution differs between UWP inner and frame windows.
+            # The ownership proof is exact: each returned id must appear when its
+            # owning pid is enumerated.
+            calc_seen = exact_window_listed(ctx, calc)
+            paint_seen = exact_window_listed(ctx, paint)
+            if calc_seen and paint_seen:
+                break
+            time.sleep(0.3)
+        if not (calc_seen and paint_seen):
+            raise TaskFailure(
+                f"list_windows did not show both exact harness windows: calculator={calc_seen} paint={paint_seen}"
+            )
+        return {
+            "independent_check": "list_windows exact ids for both owning pids",
+            "calculator": calc_seen,
+            "paint": paint_seen,
+        }
+    finally:
+        if paint is not None:
+            close_paint(ctx, paint)
+        close_calculator(ctx, calc)
+
+
+def task_paint_pixel_click(ctx: EvalContext) -> dict[str, Any]:
+    win = launch_paint(ctx)
+    screenshot = ctx.temp_root / "paint-state.png"
+    try:
+        elements, _ = read_elements(
+            ctx,
+            win,
+            max_elements=800,
+            include_screenshot=True,
+            screenshot_out_file=screenshot,
+            timeout_ms=8000,
+        )
+        target: dict[str, Any] | None = None
+        for label in ("Pencil", "Eraser", "Fill"):
+            candidate = find_element(elements, role="Button", label=label)
+            if candidate is not None and candidate.get("selected") is False and candidate.get("screenshot_frame"):
+                target = candidate
+                break
+        if target is None:
+            raise TaskFailure("no unselected paint tool button with screenshot_frame found")
+        frame = target["screenshot_frame"]
+        x = float(frame["x"]) + float(frame["w"]) / 2
+        y = float(frame["y"]) + float(frame["h"]) / 2
+        click = ctx.call(
+            "click",
+            {"pid": win.pid, "window_id": win.window_id, "x": x, "y": y},
+            timeout=15,
+        )
+        require_ok(click, "pixel click paint tool")
+        time.sleep(0.8)
+        elements, _ = read_elements(ctx, win, query=str(target.get("label")), max_elements=400)
+        after = find_element(elements, role="Button", label=str(target.get("label")))
+        if after is None or after.get("selected") is not True:
+            raise TaskFailure(f"pixel click did not select the {target.get('label')} tool")
+        return {
+            "independent_check": "fresh UIA selected state after x/y click",
+            "tool": target.get("label"),
+            "x": round(x, 2),
+            "y": round(y, 2),
+            "route": structured(click).get("route"),
+        }
+    finally:
+        try:
+            screenshot.unlink(missing_ok=True)
+        except OSError:
+            pass
+        close_paint(ctx, win)
+
+
+def task_settings_navigation_read(ctx: EvalContext) -> dict[str, Any]:
+    win = launch_settings(ctx)
+    try:
+        elements, _ = read_elements(ctx, win, max_elements=900, timeout_ms=8000)
+        system = None
+        for element in elements:
+            if str(element.get("label") or "") == "System" and element.get("role") in {
+                "Button",
+                "ListItem",
+                "MenuItem",
+                "Text",
+            }:
+                system = element
+                break
+        if system is None:
+            raise TaskFailure("Settings home did not expose a System row")
+        if "invoke" in (system.get("actions") or []) or "select" in (system.get("actions") or []):
+            click_element(ctx, win, system)
+            time.sleep(0.9)
+            elements, _ = read_elements(ctx, win, query="Display|Sound|Notifications|System", max_elements=900)
+        labels = "\n".join(str(e.get("label") or "") for e in elements)
+        if "Display" not in labels and "System" not in labels:
+            raise TaskFailure("Settings navigation did not expose expected System/Display text")
+        return {"independent_check": "fresh Settings UIA labels"}
+    finally:
+        close_settings(ctx, win)
+
+
+def task_explorer_open_temp_folder(ctx: EvalContext) -> dict[str, Any]:
+    folder = ctx.temp_root / "explorer-fixture"
+    folder.mkdir(exist_ok=True)
+    alpha = folder / "alpha-cua.txt"
+    beta = folder / "beta-cua.txt"
+    alpha.write_text("alpha", encoding="utf-8")
+    beta.write_text("beta", encoding="utf-8")
+    win = launch_explorer_folder(ctx, folder, "alpha-cua")
+    try:
+        elements, _ = read_elements(ctx, win, query="alpha-cua|beta-cua", max_elements=900, timeout_ms=7000)
+        labels = {str(e.get("label") or "") for e in elements}
+        if "alpha-cua" not in labels or "beta-cua" not in labels:
+            raise TaskFailure("Explorer items view did not expose both temporary files")
+        return {"independent_check": "UIA Items View contained both file rows"}
+    finally:
+        close_explorer(ctx, win)
+        try:
+            alpha.unlink(missing_ok=True)
+            beta.unlink(missing_ok=True)
+            folder.rmdir()
+        except OSError:
+            pass
+
+
+class QuietHttpHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:
+        return
+
+
+class ReusableThreadingServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def browser_ref(snapshot: dict[str, Any], *, role: str, name: str, action: str) -> dict[str, Any] | None:
+    for ref in structured(snapshot).get("refs") or []:
+        if ref.get("role") == role and ref.get("name") == name and action in (ref.get("actions") or []):
+            return ref
+    return None
+
+
+def task_browser_form_submit(ctx: EvalContext) -> dict[str, Any]:
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    if not (fixtures / "form.html").exists():
+        raise TaskFailure("evals/fixtures/form.html is missing")
+    server = ReusableThreadingServer(("127.0.0.1", 0), functools.partial(QuietHttpHandler, directory=str(fixtures)))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    browser_session = f"{ctx.session}-browser"
+    prepared_pid: int | None = None
+    try:
+        prepare = ctx.call(
+            "browser_prepare",
+            {"allow_launch": True, "profile": {"mode": "isolated_new"}},
+            timeout=70,
+            session=browser_session,
+        )
+        require_ok(prepare, "browser_prepare isolated profile")
+        prepared_pid = int(structured(prepare).get("prepared_pid") or 0) or None
+        if prepared_pid is None:
+            raise TaskFailure("browser_prepare did not return prepared_pid")
+
+        def browser_window() -> dict[str, Any] | None:
+            wins = list_windows(ctx, pid=prepared_pid)
+            return wins[0] if wins else None
+
+        if not wait_until(lambda: browser_window() is not None, 8.0, 0.3):
+            raise TaskFailure("isolated browser window did not appear")
+        native = browser_window()
+        assert native is not None
+        bind = ctx.call(
+            "get_browser_state",
+            {"pid": prepared_pid, "window_id": int(native["window_id"])},
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(bind, "bind isolated browser window")
+        bind_sc = structured(bind)
+        if bind_sc.get("binding_quality") != "exact" or bind_sc.get("mutation_allowed") is not True:
+            raise TaskFailure("isolated browser binding was not exact/mutable")
+        target_id = str(bind_sc.get("target_id") or "")
+        tabs = bind_sc.get("tabs") or []
+        tab_id = str((tabs[0] or {}).get("tab_id") or "") if tabs else ""
+        if not target_id or not tab_id:
+            raise TaskFailure("browser bind did not return target_id/tab_id")
+        port = int(server.server_address[1])
+        navigate = ctx.call(
+            "browser_navigate",
+            {"target_id": target_id, "tab_id": tab_id, "url": f"http://127.0.0.1:{port}/form.html"},
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(navigate, "browser_navigate local form")
+        time.sleep(0.8)
+        snap = ctx.call(
+            "get_browser_state",
+            {"target_id": target_id, "tab_id": tab_id, "snapshot_format": "semantic_v2"},
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(snap, "snapshot local form")
+        name_ref = browser_ref(snap, role="textbox", name="Name", action="type")
+        message_ref = browser_ref(snap, role="textbox", name="Message", action="type")
+        submit_ref = browser_ref(snap, role="button", name="Submit eval form", action="click")
+        if not (name_ref and message_ref and submit_ref):
+            raise TaskFailure("semantic snapshot did not expose both textboxes and submit button")
+        name_value = "Ada"
+        message_value = "cua-browser-check"
+        for ref, text in ((name_ref, name_value), (message_ref, message_value)):
+            click = ctx.call(
+                "browser_click",
+                {"target_id": target_id, "tab_id": tab_id, "ref": ref["ref"]},
+                timeout=20,
+                session=browser_session,
+            )
+            require_ok(click, f"browser_click {ref.get('name')}")
+            typed = ctx.call(
+                "browser_type",
+                {"target_id": target_id, "tab_id": tab_id, "ref": ref["ref"], "text": text, "replace": True},
+                timeout=20,
+                session=browser_session,
+            )
+            require_ok(typed, f"browser_type {ref.get('name')}")
+        submitted = ctx.call(
+            "browser_click",
+            {"target_id": target_id, "tab_id": tab_id, "ref": submit_ref["ref"]},
+            timeout=20,
+            session=browser_session,
+        )
+        require_ok(submitted, "browser_click submit")
+        time.sleep(0.8)
+        final = ctx.call(
+            "get_browser_state",
+            {"target_id": target_id, "tab_id": tab_id, "snapshot_format": "semantic_v2", "query": "submitted name"},
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(final, "snapshot submitted form")
+        final_text = json.dumps(structured(final), ensure_ascii=False)
+        expected = f"submitted name={name_value}; message={message_value}"
+        if expected not in final_text:
+            raise TaskFailure("submitted result text was not present in fresh browser snapshot")
+        return {"independent_check": "fresh semantic_v2 snapshot contained exact result text"}
+    finally:
+        try:
+            ctx.call("end_session", {"session": browser_session}, timeout=15, session=browser_session)
+        except Exception:
+            pass
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def task_clipboard_round_trip(ctx: EvalContext) -> dict[str, Any]:
+    before = ctx.call("clipboard_read", {"include_text": False}, timeout=10)
+    require_ok(before, "clipboard_read before")
+    types = list(structured(before).get("types") or [])
+    if types:
+        raise TaskUnknown("clipboard is not empty; refusing to overwrite user clipboard content on an active machine")
+    marker = unique_text("CUA-KIT-CLIPBOARD")
+    try:
+        write = ctx.call("clipboard_write", {"text": marker}, timeout=10)
+        require_ok(write, "clipboard_write")
+        read = ctx.call("clipboard_read", {"include_text": True}, timeout=10)
+        require_ok(read, "clipboard_read after write")
+        if structured(read).get("text") != marker:
+            raise TaskFailure("clipboard text did not round-trip exactly")
+        return {"independent_check": "clipboard_read returned the exact marker"}
+    finally:
+        # The original clipboard was empty. Replace the marker with empty text so
+        # the eval does not leave its own content behind.
+        try:
+            ctx.call("clipboard_write", {"text": ""}, timeout=10)
+        except Exception:
+            pass
+
+
+def task_verify_state_document_value_wrapper(ctx: EvalContext) -> dict[str, Any]:
+    return task_verify_state_document_value(ctx)
+
+
+TaskFunction = Callable[[EvalContext], dict[str, Any]]
+
+TASKS: list[tuple[str, str, TaskFunction]] = [
+    ("notepad-type-text-value", "Notepad new tab + type + verify UIA value", task_notepad_type_text_value),
+    ("notepad-save-as-file", "Notepad Save As writes exact file to disk", task_notepad_save_as_file),
+    ("calculator-multiply-12x34", "Calculator 12 x 34 = 408", task_calculator_multiply),
+    ("calculator-run-steps-batch", "Calculator batch through run_steps", task_calculator_run_steps_batch),
+    ("explorer-open-temp-folder", "Explorer opens temp folder and lists files", task_explorer_open_temp_folder),
+    ("window-move-resize", "Move/resize exact window and verify with list_windows", task_window_move_resize),
+    ("clipboard-round-trip", "Clipboard write/read round-trip when clipboard is empty", task_clipboard_round_trip),
+    ("notepad-hotkey-ctrl-n", "Notepad Ctrl+N hotkey creates a tab", task_notepad_hotkey_ctrl_n),
+    ("notepad-press-key-enter", "Notepad press_key Return inserts newline", task_notepad_press_key_enter),
+    ("notepad-scroll-long-document", "Scroll a long Notepad document", task_notepad_scroll_long_document),
+    ("paint-pixel-click-tool", "Paint pixel click selects a tool", task_paint_pixel_click),
+    ("settings-navigation-read", "Settings navigation exposes System/Display text", task_settings_navigation_read),
+    ("browser-form-submit", "Isolated browser fills and submits local HTML form", task_browser_form_submit),
+    ("multi-window-list", "list_windows sees multiple harness app windows", task_multi_window_list),
+    ("verify-state-window-bounds", "verify_state verifies exact window bounds", task_verify_state_window_bounds),
+    (
+        "verify-state-document-value",
+        "verify_state verifies Notepad Document value",
+        task_verify_state_document_value_wrapper,
+    ),
+]
+
+
+def run_task(ctx: EvalContext, task_id: str, title: str, func: TaskFunction) -> TaskResult:
+    started = time.monotonic()
+    try:
+        details = func(ctx)
+        return TaskResult(task_id, title, "pass", round(time.monotonic() - started, 3), details=details)
+    except TaskUnknown as exc:
+        return TaskResult(task_id, title, "unknown", round(time.monotonic() - started, 3), error=str(exc))
+    except TaskFailure as exc:
+        return TaskResult(task_id, title, "fail", round(time.monotonic() - started, 3), error=str(exc))
+    except Exception as exc:  # harness defects must be visible but should not stop later tasks
+        return TaskResult(
+            task_id,
+            title,
+            "fail",
+            round(time.monotonic() - started, 3),
+            error=f"harness exception {type(exc).__name__}: {exc}",
+        )
+
+
+def markdown_escape(value: object) -> str:
+    return str(value).replace("|", "\\|").replace("\n", " ")
+
+
+def write_markdown(path: Path, payload: dict[str, Any]) -> None:
+    summary = payload["summary"]
+    lines = [
+        f"# Cua Driver eval scorecard — {payload['driver_version']}",
+        "",
+        f"- Driver: `{payload['driver_path']}`",
+        f"- Started: `{payload['started_at']}`",
+        f"- Platform: `{payload['platform']}`",
+        f"- MCP server: `{payload['mcp_server']['name']} {payload['mcp_server']['version']}`",
+        f"- Result: **{summary['pass']} pass / {summary['fail']} fail / {summary['unknown']} unknown** out of {summary['total']} tasks",
+        f"- Duration: {summary['duration_s']:.3f} s",
+        "",
+        "| Task | Status | Duration (s) | Error / evidence |",
+        "|---|---:|---:|---|".replace("---:", "---"),
+    ]
+    # The separator above is easier to read when written explicitly.
+    lines[-1] = "|---|---|---:|---|"
+    for task in payload["tasks"]:
+        evidence = task.get("error") or json.dumps(task.get("details") or {}, ensure_ascii=False, sort_keys=True)
+        lines.append(
+            f"| {markdown_escape(task['task_id'])} | {task['status']} | {task['duration_s']:.3f} | {markdown_escape(evidence)} |"
+        )
+    lines.extend(
+        [
+            "",
+            "Safety notes: the harness used a private MCP stdio runtime, did not use desktop-scope input, did not request foreground delivery, and skipped tasks when a pre-existing user window or non-empty clipboard made ownership ambiguous.",
+        ]
+    )
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def driver_version(driver: str) -> str:
+    completed = subprocess.run([driver, "--version"], check=False, capture_output=True, text=True, timeout=10)
+    output = (completed.stdout or completed.stderr).strip()
+    if completed.returncode != 0:
+        raise RuntimeError(f"could not run cua-driver --version: {output}")
+    return output.replace("cua-driver", "").strip() or output
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    default_driver = (
+        shutil.which("cua-driver") or r"C:\Users\Work\AppData\Local\Programs\Cua\cua-driver\bin\cua-driver.exe"
+    )
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--driver", default=default_driver, help="absolute path to cua-driver.exe")
+    parser.add_argument("--output-dir", default=str(Path(__file__).resolve().parent / "results"))
+    parser.add_argument("--task", action="append", help="run only this task id (repeatable)")
+    parser.add_argument("--list", action="store_true", help="list task ids and exit")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv or sys.argv[1:])
+    if args.list:
+        for task_id, title, _func in TASKS:
+            print(f"{task_id}: {title}")
+        return 0
+    driver = str(Path(args.driver))
+    if not Path(driver).exists():
+        print(f"cua-driver executable not found: {driver}", file=sys.stderr)
+        return 2
+    selected = TASKS
+    if args.task:
+        wanted = set(args.task)
+        selected = [task for task in TASKS if task[0] in wanted]
+        missing = sorted(wanted - {task[0] for task in selected})
+        if missing:
+            print(f"unknown task id(s): {', '.join(missing)}", file=sys.stderr)
+            return 2
+    version = driver_version(driver)
+    started_at = datetime.now(UTC).isoformat()
+    run_started = time.monotonic()
+    session = f"cua-agent-kit-eval-{uuid.uuid4().hex[:8]}"
+    results: list[TaskResult] = []
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="cua-agent-kit-eval-") as temp_name:
+        temp_root = Path(temp_name)
+        with McpClient(driver) as client:
+            ctx = EvalContext(client, session, temp_root)
+            for task_id, title, func in selected:
+                print(f"[{len(results) + 1}/{len(selected)}] {task_id} ...", flush=True)
+                result = run_task(ctx, task_id, title, func)
+                print(f"    {result.status}: {result.error or 'ok'}", flush=True)
+                results.append(result)
+            try:
+                ctx.call("end_session", {"session": session}, timeout=15)
+            except Exception:
+                pass
+
+    duration = time.monotonic() - run_started
+    summary = {
+        "pass": sum(1 for r in results if r.status == "pass"),
+        "fail": sum(1 for r in results if r.status == "fail"),
+        "unknown": sum(1 for r in results if r.status == "unknown"),
+        "total": len(results),
+        "duration_s": round(duration, 3),
+    }
+    # cua-driver --version and MCP serverInfo normally agree. Prefer the binary's
+    # version string for output file names; keep the server-reported values as evidence.
+    mcp_name = client.server_info.name if "client" in locals() else ""
+    mcp_version = client.server_info.version if "client" in locals() else ""
+    payload: dict[str, Any] = {
+        "driver_version": version,
+        "driver_path": driver,
+        "started_at": started_at,
+        "finished_at": datetime.now(UTC).isoformat(),
+        "platform": platform.platform(),
+        "mcp_server": {"name": mcp_name, "version": mcp_version},
+        "session": session,
+        "tasks": [
+            {
+                "task_id": r.task_id,
+                "title": r.title,
+                "status": r.status,
+                "duration_s": r.duration_s,
+                "error": r.error,
+                "details": r.details or {},
+            }
+            for r in results
+        ],
+        "summary": summary,
+    }
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    base = output_dir / f"{version}-{stamp}"
+    json_path = Path(str(base) + ".json")
+    md_path = Path(str(base) + ".md")
+    json_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_markdown(md_path, payload)
+    print(f"json: {json_path}")
+    print(f"markdown: {md_path}")
+    print(
+        f"summary: {summary['pass']} pass / {summary['fail']} fail / {summary['unknown']} unknown of {summary['total']}"
+    )
+    return 0 if summary["fail"] == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

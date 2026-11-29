@@ -1,0 +1,179 @@
+# cua-agent-kit
+
+A pragmatic starter kit for using [Cua Driver](https://github.com/trycua/cua) as a computer-use MCP server with coding agents — especially on Windows.
+
+The kit has four parts:
+
+1. **Installers** for Windows PowerShell and macOS/Linux shells that configure supported agents without clobbering existing MCP config.
+2. **A compact `cua-computer-use` skill** with operational references and an `AGENTS.md` rules snippet.
+3. **A deterministic GUI evaluation harness** (`uv run evals/run.py`) with scripted tasks and independent postconditions.
+4. **A committed baseline scorecard** for the official cua-driver 0.68.0 Windows release.
+
+The goal is not to hype GUI automation. It is to make the reliable path explicit: exact windows, narrow accessibility reads, fresh element tokens, typed browser actions, independent verification, and conservative cleanup.
+
+## Why Cua Driver
+
+Cua Driver's useful differentiators are concrete:
+
+- cross-platform driver (Windows, macOS, Linux) rather than a Windows-only script;
+- accessibility-tree-first actions with `element_token` snapshot binding;
+- exact `(pid, window_id)` targeting rather than desktop-only coordinates;
+- background-input design intended to avoid stealing pointer/focus;
+- typed browser binding and browser actions when exact browser targets are available;
+- explicit sessions/lifecycles for driver-owned browser profiles;
+- structured `verify_state` predicates and batching through `run_steps`/`run_script`.
+
+The honest limitations matter too. On Windows, UWP window structure, hotkey delivery, scrolling, clipboard privacy, and `verify_state` trust boundaries can make some operations fail or report `unknown`. The eval harness records those results instead of hiding them.
+
+## Quick start
+
+### Windows
+
+```powershell
+git clone <this-repo>
+cd cua-agent-kit
+.\install.ps1 -Agents antigravity,claude,codex,cursor,gemini
+```
+
+Preview first:
+
+```powershell
+.\install.ps1 -DryRun -Agents claude,codex
+```
+
+### macOS / Linux
+
+```bash
+git clone <this-repo>
+cd cua-agent-kit
+chmod +x install.sh
+./install.sh --agents claude,codex,cursor
+```
+
+Preview first:
+
+```bash
+./install.sh --dry-run --agents claude,codex
+```
+
+The installer:
+
+- installs cua-driver with the official installer when it is missing;
+- resolves the **absolute** driver path;
+- merges an MCP entry named `cua-driver` without deleting other servers;
+- writes a timestamped backup before changing an existing config;
+- is idempotent;
+- copies the skill/rules into agent-appropriate locations;
+- prints manual Devin instructions instead of guessing an unverified schema.
+
+Supported agent flags: `antigravity`, `claude`, `codex`, `cursor`, `gemini`, `devin`. When `-Agents`/`--agents` is omitted, the installer tries to detect installed agents. Devin config is not written automatically because this project does not use or install the Devin CLI and could not verify its current schema.
+
+After installation, restart the agent and ask it to use `cua-driver`. Health checks:
+
+```bash
+cua-driver --version
+cua-driver doctor
+cua-driver list-tools
+```
+
+## Config shape
+
+Most JSON MCP clients receive this shape:
+
+```json
+{
+  "mcpServers": {
+    "cua-driver": {
+      "command": "C:/Users/you/AppData/Local/Programs/Cua/cua-driver/bin/cua-driver.exe",
+      "args": ["mcp"],
+      "type": "stdio"
+    }
+  }
+}
+```
+
+Codex receives a TOML section:
+
+```toml
+[mcp_servers.cua-driver]
+command = "C:/Users/you/AppData/Local/Programs/Cua/cua-driver/bin/cua-driver.exe"
+args = ["mcp"]
+```
+
+Use the absolute executable path. A bare `cua-driver` often is not on the PATH of GUI-launched agent processes.
+
+## Using the skill
+
+The skill lives at [`skills/cua-computer-use/SKILL.md`](skills/cua-computer-use/SKILL.md). It is intentionally short; detailed notes are in its `references/` files:
+
+- workflow, batching, verification, and coordinates;
+- Windows UWP/UIA behavior and failure map;
+- typed browser binding;
+- CLI/MCP runtime, sessions, and daemon ownership.
+
+The material is adapted with attribution from the MIT-licensed upstream Cua Driver skill in `trycua/cua` (`libs/cua-driver/rust/Skills/cua-driver/`) plus operational observations made against the official 0.68.0 driver.
+
+## Eval harness
+
+Requirements: Python 3.13+, `uv`, Windows 11 for the committed task set, and cua-driver.
+
+```bash
+uv run evals/run.py
+uv run evals/run.py --list
+uv run evals/run.py --task browser-form-submit
+```
+
+The harness starts a private `cua-driver mcp` stdio runtime. It does not use the shared daemon, does not use desktop-scope input, and does not request foreground input. It launches only the windows it needs, tracks exact `(pid, window_id)` ownership, writes temporary files under a temporary directory, and cleans up harness-created artifacts.
+
+Current tasks cover:
+
+- Notepad typing, Save As, Ctrl+N, Return key, and long-document scrolling;
+- Calculator direct clicks and a `run_steps` batch;
+- Explorer file listing;
+- window move/resize;
+- clipboard round-trip when the clipboard is provably empty;
+- Paint pixel clicking using screenshot-space coordinates;
+- Settings navigation;
+- isolated browser form filling/submission;
+- multi-window enumeration;
+- `verify_state` window bounds and Document value predicates.
+
+Statuses are `pass`, `fail`, or `unknown`. `unknown` means the task could not be run or judged safely/conclusively; it is never counted as success. On an active workstation, clipboard and apps with pre-existing windows may deliberately return `unknown` rather than touching user state.
+
+Outputs are written to `evals/results/<driver-version>-<timestamp>.json` and `.md`. The committed baseline is [`evals/results/baseline-0.68.0.md`](evals/results/baseline-0.68.0.md).
+
+### Why evals can fail on a healthy installation
+
+The harness is an honest measurement of driver capability, not a demo script. Some failures are driver/platform limitations. For example, modern Notepad hotkeys may not expose UIA accelerators, posted scroll messages may not move a XAML document, and `verify_state` may return `unknown`/`unsatisfied` depending on trust and coordinate semantics. A failure is useful evidence; read the error column in the scorecard.
+
+## Comparison with nearby projects
+
+This is a factual orientation, not a benchmark claim:
+
+- **CursorTouch/Windows-MCP** — MIT, Python, Windows-only, distributed as `uvx windows-mcp`; broad Windows UI/input tools and direct system access. Simple to start, but its documentation foregrounds the risk of unsandboxed destructive actions.
+- **sbroenne/mcp-windows** — MIT, .NET/UIA, Windows-focused; emphasizes stable control identifiers rather than raw coordinates and provides MCP/CLI access.
+- **iFurySt/open-computer-use** — MIT, npm-distributed, cross-platform MCP server with a compact set of computer-use tools.
+- **Cua Driver** — cross-platform driver with exact-window accessibility actions, background-input design, typed browser control, sessions, verification, and a broader runtime/tooling surface.
+
+Which is best depends on the host and task. This kit exists because Cua Driver's cross-platform/browser/session model is strong, but Windows operational details need explicit documentation and evidence.
+
+## Safety rules for agents
+
+Copy or adapt [`rules/AGENTS.md`](rules/AGENTS.md). The short version: exact windows only, background input by default, no desktop-scope shortcut, never mutate pre-existing user windows, prefer isolated browser profiles, never overwrite a non-empty clipboard, and verify outcomes independently.
+
+## Repository layout
+
+```text
+install.ps1                 Windows installer
+install.sh                  macOS/Linux installer
+skills/cua-computer-use/    agent skill and references
+rules/AGENTS.md             pasteable agent rules
+evals/run.py                deterministic GUI eval harness
+evals/fixtures/form.html    local browser form fixture
+evals/results/              scorecards, including committed baseline
+tests/                      installer and harness unit tests
+```
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).

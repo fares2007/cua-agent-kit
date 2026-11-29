@@ -1,0 +1,64 @@
+# Windows notes for Cua Driver
+
+Adapted with attribution from the MIT-licensed upstream Cua Driver skill in `trycua/cua`.
+
+## Launching packaged apps
+
+Packaged Windows apps usually require an AUMID:
+
+| App | AUMID |
+|---|---|
+| Calculator | `Microsoft.WindowsCalculator_8wekyb3d8bbwe!App` |
+| Notepad | `Microsoft.WindowsNotepad_8wekyb3d8bbwe!App` |
+| Paint | `Microsoft.Paint_8wekyb3d8bbwe!App` |
+| Settings | `windows.immersivecontrolpanel_cw5n1h2txyewy!Microsoft.Windows.ImmersiveControlPanel` |
+| Edge | `Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!MicrosoftEdge` |
+
+Use `list_apps` when the exact AUMID is unknown. For a Win32 executable use `path`; `additional_arguments` is the reliable argument field.
+
+## HWNDs and ownership
+
+A UWP app can expose an outer `ApplicationFrameHost` window and an inner app/CoreWindow window. They can belong to different process ids. `launch_app` normally returns the frame HWND, but always prove the exact `(pid, window_id)` with `get_window_state` before acting. `list_windows` may attribute only the inner content window to the app name. `debug_window_info({pid})` helps distinguish the owning executable and its HWNDs; it does not accept `window_id`.
+
+Do not assume a launched process id owns the visible window. Explorer is especially prone to reusing an existing explorer process. When opening a folder, diff the exact window ids before and after launch and refuse the task if no new window is distinguishable.
+
+`kill_app` in standard permission mode can refuse processes not proven to have been launched by that runtime. Prefer normal Close controls, Close Tab, or `end_session` cleanup for driver-owned browser sessions.
+
+## UWP tree pitfalls
+
+- A newly launched UWP tree can be empty or `ax_tree_empty` for a short time. Retry once after a short wait.
+- A minimized UWP frame can produce iconic coordinates and an empty tree. Do not use `start_minimized` for visual driving.
+- Maximized UWP windows may have negative outer-frame coordinates or frames larger than the visible screenshot. Use `screenshot_frame` for pixel input.
+- Standard mode can produce fewer rows than full UIAccess mode. Do not silently treat fewer rows as application absence.
+
+## App-specific notes
+
+### Windows 11 Notepad
+
+Notepad is single-instance and restores session tabs. Safe automation requires ownership boundaries:
+
+1. Enumerate existing window ids.
+2. Open a distinguishable new window; if Notepad only focuses an existing window, stop rather than typing into user work.
+3. Verify the new window starts as one blank Untitled tab.
+4. Click **Add New Tab** and verify the tab count increases before writing.
+5. Write only in that fresh document. Close harness-created tabs and then the harness-created window; do not touch pre-existing windows or tabs.
+
+The modern Document control exposes the complete text through UIA, including text outside the visible viewport. Therefore document value alone does not prove scrolling.
+
+Ctrl hotkeys in modern Notepad often fail because the XAML controls do not expose matching AcceleratorKey patterns. Prefer clicking **Add New Tab** or File-menu rows. `press_key` may also be undeliverable depending on focus/caret ownership even after a successful ValuePattern write.
+
+### Save dialogs
+
+Notepad Save As opens a separate top-level dialog in the same process. It is a new window id; diff windows rather than reusing the main window id. Set the `File name:` Edit value, invoke Save, and verify the file bytes on disk.
+
+### Scroll
+
+Windows scroll commonly uses posted scroll messages and may be `effect:"unverifiable"` or have no effect in some XAML surfaces. Because UIA Document values include off-screen text, use before/after window screenshots or another visual/control-row change as independent evidence.
+
+### Clipboard
+
+`clipboard_read` redacts text unless `include_text` is true, and even then can omit text when the clipboard contains richer types. Do not overwrite a non-empty clipboard on a machine someone is using. If clipboard ownership cannot be proven, skip the check and report unknown.
+
+## Input routing
+
+The default is background delivery. Foreground delivery is an explicit fallback requiring user authorization and driver permission; it can steal focus or move the pointer. On an active workstation, prefer an honest failure over escalating to foreground input.
