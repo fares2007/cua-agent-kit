@@ -1,0 +1,54 @@
+{
+  "window": {
+    "pid": 52232,
+    "window_id": 3215960,
+    "title": "Untitled - Paint"
+  },
+  "full": {
+    "markdown_bytes": 7750,
+    "structured_bytes": 32792,
+    "elements": 98,
+    "observations": 34,
+    "detail": null,
+    "hidden_row_count": null,
+    "drill_targets": 0,
+    "snapshot_id": "s00000001"
+  },
+  "skeleton": {
+    "markdown_bytes": 2737,
+    "structured_bytes": 12009,
+    "elements": 32,
+    "observations": 11,
+    "detail": "skeleton",
+    "hidden_row_count": 89,
+    "drill_targets": 8,
+    "snapshot_id": "s00000002"
+  },
+  "drill": {
+    "markdown_bytes": 2112,
+    "structured_bytes": 10975,
+    "elements": 27,
+    "observations": 24,
+    "detail": "drill",
+    "hidden_row_count": 0,
+    "drill_targets": 0,
+    "snapshot_id": "s00000003"
+  },
+  "chosen_target": {
+    "children_count": 4,
+    "depth": 3,
+    "descendant_count": 50,
+    "drill_ref": "d29-2b9c2ca9",
+    "element_index": null,
+    "label": "Shapes",
+    "ordinal": 29,
+    "role": "Group"
+  },
+  "drill_markdown_prefix": "- Group \"Shapes\"\n  - [24] List [actions=[scroll]]\n    - ListItem \"Line\"\n      - [25] Button \"Line\" [actions=[toggle]]\n    - ListItem \"Curve\"\n      - [26] Button \"Curve\" [actions=[toggle]]\n    - ListItem \"Oval\"\n      - [27] Button \"Oval\" [actions=[toggle]]\n    - ListItem \"Rectangle\"\n      - [28] Button \"Rectangle\" [actions=[toggle]]\n    - ListItem \"Rounded rectangle\"\n      - [29] Button \"Rounded rectangle\" [actions=[toggle]]\n    - ListItem \"Polygon\"\n      - [30] Button \"Polygon\" [actions=[toggle]",
+  "drill_has_action_tokens": true,
+  "malformed_drill_refused": true,
+  "reduction_vs_full": {
+    "markdown_bytes": 0.6468,
+    "structured_bytes": 0.6338
+  }
+}

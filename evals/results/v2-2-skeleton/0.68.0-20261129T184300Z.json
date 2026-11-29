@@ -1,0 +1,197 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\cua\\libs\\cua-driver\\rust\\target\\release\\cua-driver.exe",
+  "started_at": "2026-11-29T18:40:24.860268+00:00",
+  "finished_at": "2026-11-29T18:43:00.064595+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-6cb1c7f9",
+  "tasks": [
+    {
+      "task_id": "notepad-type-text-value",
+      "title": "Notepad new tab + type + verify UIA value",
+      "status": "pass",
+      "duration_s": 12.564,
+      "error": "",
+      "details": {
+        "effect": "confirmed",
+        "route": "accessibility",
+        "independent_check": "get_window_state Document value exact match"
+      }
+    },
+    {
+      "task_id": "notepad-save-as-file",
+      "title": "Notepad Save As writes exact file to disk",
+      "status": "pass",
+      "duration_s": 16.478,
+      "error": "",
+      "details": {
+        "independent_check": "file existed on disk with exact content",
+        "bytes": 38
+      }
+    },
+    {
+      "task_id": "calculator-multiply-12x34",
+      "title": "Calculator 12 x 34 = 408",
+      "status": "pass",
+      "duration_s": 10.441,
+      "error": "",
+      "details": {
+        "independent_check": "fresh UIA display row",
+        "display": "Display is 408"
+      }
+    },
+    {
+      "task_id": "calculator-run-steps-batch",
+      "title": "Calculator batch through run_steps",
+      "status": "pass",
+      "duration_s": 8.536,
+      "error": "",
+      "details": {
+        "independent_check": "run_steps observe output",
+        "executed": 4
+      }
+    },
+    {
+      "task_id": "explorer-open-temp-folder",
+      "title": "Explorer opens temp folder and lists files",
+      "status": "pass",
+      "duration_s": 17.497,
+      "error": "",
+      "details": {
+        "independent_check": "UIA Items View contained both file rows"
+      }
+    },
+    {
+      "task_id": "window-move-resize",
+      "title": "Move/resize exact window and verify with list_windows",
+      "status": "pass",
+      "duration_s": 7.072,
+      "error": "",
+      "details": {
+        "independent_check": "list_windows exact window bounds",
+        "bounds": {
+          "height": 760,
+          "width": 520,
+          "x": 180,
+          "y": 140
+        }
+      }
+    },
+    {
+      "task_id": "clipboard-round-trip",
+      "title": "Clipboard write/read round-trip when clipboard is empty",
+      "status": "unknown",
+      "duration_s": 0.003,
+      "error": "clipboard is not empty; refusing to overwrite user clipboard content on an active machine",
+      "details": {}
+    },
+    {
+      "task_id": "notepad-hotkey-ctrl-n",
+      "title": "Notepad Ctrl+N hotkey creates a tab",
+      "status": "fail",
+      "duration_s": 12.211,
+      "error": "Ctrl+N did not create a tab; hotkey error: xaml_accelerator_not_found",
+      "details": {}
+    },
+    {
+      "task_id": "notepad-press-key-enter",
+      "title": "Notepad press_key Return inserts newline",
+      "status": "pass",
+      "duration_s": 13.675,
+      "error": "",
+      "details": {
+        "independent_check": "document value gained a line break after the marker"
+      }
+    },
+    {
+      "task_id": "notepad-scroll-long-document",
+      "title": "Scroll a long Notepad document",
+      "status": "pass",
+      "duration_s": 15.362,
+      "error": "",
+      "details": {
+        "independent_check": "window PNG changed after scroll",
+        "width": 1200,
+        "height": 640,
+        "sampled_pixels": 170496,
+        "mean_abs_delta": 6.9576,
+        "changed_fraction": 0.066295
+      }
+    },
+    {
+      "task_id": "paint-pixel-click-tool",
+      "title": "Paint pixel click selects a tool",
+      "status": "pass",
+      "duration_s": 5.731,
+      "error": "",
+      "details": {
+        "independent_check": "fresh UIA selected state after x/y click",
+        "tool": "Pencil",
+        "x": 188.5,
+        "y": 68.5,
+        "route": "accessibility"
+      }
+    },
+    {
+      "task_id": "settings-navigation-read",
+      "title": "Settings navigation exposes System/Display text",
+      "status": "unknown",
+      "duration_s": 0.018,
+      "error": "settings already has a window; refusing to drive a pre-existing window",
+      "details": {}
+    },
+    {
+      "task_id": "browser-form-submit",
+      "title": "Isolated browser fills and submits local HTML form",
+      "status": "pass",
+      "duration_s": 6.279,
+      "error": "",
+      "details": {
+        "independent_check": "fresh semantic_v2 snapshot contained exact result text"
+      }
+    },
+    {
+      "task_id": "multi-window-list",
+      "title": "list_windows sees multiple harness app windows",
+      "status": "pass",
+      "duration_s": 9.444,
+      "error": "",
+      "details": {
+        "independent_check": "list_windows exact ids for both owning pids",
+        "calculator": true,
+        "paint": true
+      }
+    },
+    {
+      "task_id": "verify-state-window-bounds",
+      "title": "verify_state verifies exact window bounds",
+      "status": "pass",
+      "duration_s": 6.136,
+      "error": "",
+      "details": {
+        "verify_state_status": "satisfied"
+      }
+    },
+    {
+      "task_id": "verify-state-document-value",
+      "title": "verify_state verifies Notepad Document value",
+      "status": "pass",
+      "duration_s": 13.265,
+      "error": "",
+      "details": {
+        "verify_state_status": "satisfied"
+      }
+    }
+  ],
+  "summary": {
+    "pass": 13,
+    "fail": 1,
+    "unknown": 2,
+    "total": 16,
+    "duration_s": 155.204
+  }
+}
