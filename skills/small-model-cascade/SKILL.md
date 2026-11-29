@@ -56,7 +56,7 @@ Proven properties on the stress form: phase 1 executes all confident fills/check
 |---|---:|---:|---|---|
 | cua-s1-forms | 0.71M | CPU trivial, 2.8 MB | 3.2 ms/form | form fill/check/click/skip |
 | Holo1.5-3B Q4_K_M | 3B | ~4.1 GB VRAM | 280 ms/grounding, 9/9 hits | pixel localization sidekick |
-| UI-TARS-1.5-7B Q4 | 7B | ~6-7 GB VRAM | not yet measured here | stronger sidekick when VRAM is free |
+| UI-TARS-1.5-7B Q4_K_M | 7B | 6.5 GB VRAM measured | **353 ms/decision, 9/9 hits, center-accurate (~5px)** | default sidekick when VRAM allows; see `evals/results/vlm-headtohead/` |
 | cua-s1-4b-0.2 | 4B LoRA + 9.3 GB base | heavy | not measured on CUDA; upstream measured mps/cpu only | general element/action decisions |
 
 Check `nvidia-smi` free VRAM before loading any GPU model: >=8 GB free can host a 7B Q4, 3-7 GB fits Holo1.5-3B, below that stay on L0/L1 and harness-native tools. Terminate llama-server when done.
