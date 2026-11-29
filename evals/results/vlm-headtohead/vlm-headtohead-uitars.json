@@ -1,0 +1,131 @@
+{
+ "label": "ui-tars-1.5-7b-q4km",
+ "baseline_vram_mib": 4931,
+ "loaded_vram_mib": 11469,
+ "vram_delta_mib": 6538,
+ "cold_latency_ms": {
+  "median": 352.8,
+  "min": 350.0,
+  "max": 463.7
+ },
+ "hits": "9/9",
+ "rows": [
+  {
+   "rep": 0,
+   "target": "Submit eval form button",
+   "cold_ms": 463.7,
+   "hit": true,
+   "xy": [
+    116,
+    331
+   ],
+   "scale": "raw",
+   "raw_output": "(116,331)",
+   "prompt_tokens": 1032
+  },
+  {
+   "rep": 0,
+   "target": "Name text input field",
+   "cold_ms": 366.8,
+   "hit": true,
+   "xy": [
+    377,
+    136
+   ],
+   "scale": "raw",
+   "raw_output": "(377,136)",
+   "prompt_tokens": 1032
+  },
+  {
+   "rep": 0,
+   "target": "Message text area",
+   "cold_ms": 350.0,
+   "hit": true,
+   "xy": [
+    376,
+    239
+   ],
+   "scale": "raw",
+   "raw_output": "(376,239)",
+   "prompt_tokens": 1031
+  },
+  {
+   "rep": 1,
+   "target": "Submit eval form button",
+   "cold_ms": 350.6,
+   "hit": true,
+   "xy": [
+    116,
+    331
+   ],
+   "scale": "raw",
+   "raw_output": "(116,331)",
+   "prompt_tokens": 1032
+  },
+  {
+   "rep": 1,
+   "target": "Name text input field",
+   "cold_ms": 352.8,
+   "hit": true,
+   "xy": [
+    377,
+    136
+   ],
+   "scale": "raw",
+   "raw_output": "(377,136)",
+   "prompt_tokens": 1032
+  },
+  {
+   "rep": 1,
+   "target": "Message text area",
+   "cold_ms": 352.6,
+   "hit": true,
+   "xy": [
+    376,
+    239
+   ],
+   "scale": "raw",
+   "raw_output": "(376,239)",
+   "prompt_tokens": 1031
+  },
+  {
+   "rep": 2,
+   "target": "Submit eval form button",
+   "cold_ms": 373.5,
+   "hit": true,
+   "xy": [
+    116,
+    331
+   ],
+   "scale": "raw",
+   "raw_output": "(116,331)",
+   "prompt_tokens": 1032
+  },
+  {
+   "rep": 2,
+   "target": "Name text input field",
+   "cold_ms": 373.6,
+   "hit": true,
+   "xy": [
+    377,
+    136
+   ],
+   "scale": "raw",
+   "raw_output": "(377,136)",
+   "prompt_tokens": 1032
+  },
+  {
+   "rep": 2,
+   "target": "Message text area",
+   "cold_ms": 351.5,
+   "hit": true,
+   "xy": [
+    376,
+    239
+   ],
+   "scale": "raw",
+   "raw_output": "(376,239)",
+   "prompt_tokens": 1031
+  }
+ ]
+}
