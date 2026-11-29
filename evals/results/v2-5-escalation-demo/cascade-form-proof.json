@@ -1,0 +1,102 @@
+{
+  "proof": "V2-5 L0 extraction + cua-s1-forms cascade on local form",
+  "generated_at": "2026-11-29T20:08:39Z",
+  "task_spec_bytes": 102,
+  "threshold": 0.95,
+  "model": {
+    "checkpoint": "D:\\cua-s1-models\\cua-s1-forms\\cua-s1-forms.safetensors",
+    "config": {
+      "context_tokens": 224,
+      "encoder": "tinyx",
+      "heads": 4,
+      "hf_model": "Qwen/Qwen2.5-0.5B",
+      "layers": 2,
+      "option_tokens": 96,
+      "rank": 128,
+      "width": 128
+    },
+    "load_ms": 12.3,
+    "parameter_count": 706048,
+    "device": "cpu"
+  },
+  "direct": {
+    "runs": [
+      {
+        "status": "pass",
+        "decision_snapshot_bytes": 143,
+        "verification_snapshot_bytes": 391,
+        "snapshot_bytes": 534,
+        "action_receipt_bytes": 27,
+        "candidate_count": 3,
+        "error": "",
+        "duration_s": 1.961,
+        "frontier_input_bytes_est": 663
+      }
+    ],
+    "passes": 1,
+    "median_duration_s": 1.961,
+    "median_snapshot_bytes": 534,
+    "median_decision_snapshot_bytes": 143,
+    "median_frontier_input_bytes_est": 663
+  },
+  "cascade": {
+    "runs": [
+      {
+        "status": "fail",
+        "extraction_snapshot_bytes": 143,
+        "verification_snapshot_bytes": 287,
+        "snapshot_bytes": 430,
+        "candidate_count": 3,
+        "scorer_input_bytes": 506,
+        "inference_ms": 4.969,
+        "decisions": [
+          {
+            "role": "textbox",
+            "label": "Name",
+            "action": "fill",
+            "entity_index": 0,
+            "confidence": 0.948
+          },
+          {
+            "role": "textbox",
+            "label": "Message",
+            "action": "fill",
+            "entity_index": 1,
+            "confidence": 0.7818
+          },
+          {
+            "role": "button",
+            "label": "Submit eval form",
+            "action": "click",
+            "entity_index": null,
+            "confidence": 0.9997
+          }
+        ],
+        "executed": [
+          {
+            "action": "click",
+            "label": "Submit eval form",
+            "confidence": 0.9997
+          }
+        ],
+        "escalated": [
+          {
+            "label": "Name",
+            "action": "fill",
+            "confidence": 0.948
+          },
+          {
+            "label": "Message",
+            "action": "fill",
+            "confidence": 0.7818
+          }
+        ],
+        "decision_summary_bytes": 67,
+        "verification_report_bytes": 19,
+        "error": "final snapshot missing exact result",
+        "duration_s": 1.583
+      }
+    ],
+    "passes": 0
+  }
+}

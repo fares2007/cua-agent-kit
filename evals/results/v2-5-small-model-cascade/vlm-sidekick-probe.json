@@ -1,0 +1,151 @@
+{
+ "probe": "V2-5 VLM sidekick tier measurement",
+ "generated_at": "2026-11-29T20:15:00Z",
+ "model": {
+  "repo": "mradermacher/Holo1.5-3B-GGUF",
+  "quant": "Q4_K_M",
+  "mmproj": "mmproj-Q8_0",
+  "base": "Hcompany/Holo1.5-3B (Qwen2.5-VL-3B finetune)",
+  "parameters": "3B"
+ },
+ "serving": {
+  "binary": "llama.cpp llama-server win-cuda13",
+  "device": "RTX 5080 16GB, -ngl 99, ctx 8192",
+  "vram_delta_mib": 4124,
+  "server_load_s": 8,
+  "shutdown": "server terminated after measurement; VRAM returned to 4815 MiB baseline"
+ },
+ "screenshot": {
+  "content": "local eval form 1264x625 png",
+  "prompt_tokens_per_screenshot": 1029
+ },
+ "cold_latency_ms": {
+  "median": 279.9,
+  "min": 265.3,
+  "max": 428.4,
+  "note": "cache_prompt=false forces full vision prefill; first-ever call after server start cost 2133 ms (CUDA/vision warmup)"
+ },
+ "warm_cached_ms": {
+  "median": 83.1,
+  "note": "prefix cache hit on repeated same-image queries; realistic for consecutive captures of the same window"
+ },
+ "grounding_accuracy": {
+  "cold_hits": "9/9 inside target element bounds",
+  "targets": [
+   "Submit eval form button",
+   "Name text input field",
+   "Message text area"
+  ],
+  "caveat": "coordinates cluster at element top-left edge (x=40); functional for wide inputs but not centered clicks"
+ },
+ "rows_cold": [
+  {
+   "rep": 0,
+   "target": "Submit eval form button",
+   "cold_ms": 428.4,
+   "hit": true,
+   "xy": [
+    "40",
+    "321"
+   ],
+   "prompt_tokens": 1029,
+   "completion_tokens": 10
+  },
+  {
+   "rep": 0,
+   "target": "Name text input field",
+   "cold_ms": 282.8,
+   "hit": true,
+   "xy": [
+    "40",
+    "123"
+   ],
+   "prompt_tokens": 1029,
+   "completion_tokens": 10
+  },
+  {
+   "rep": 0,
+   "target": "Message text area",
+   "cold_ms": 289.7,
+   "hit": true,
+   "xy": [
+    "40",
+    "201"
+   ],
+   "prompt_tokens": 1028,
+   "completion_tokens": 10
+  },
+  {
+   "rep": 1,
+   "target": "Submit eval form button",
+   "cold_ms": 265.3,
+   "hit": true,
+   "xy": [
+    "40",
+    "321"
+   ],
+   "prompt_tokens": 1029,
+   "completion_tokens": 10
+  },
+  {
+   "rep": 1,
+   "target": "Name text input field",
+   "cold_ms": 265.3,
+   "hit": true,
+   "xy": [
+    "40",
+    "123"
+   ],
+   "prompt_tokens": 1029,
+   "completion_tokens": 10
+  },
+  {
+   "rep": 1,
+   "target": "Message text area",
+   "cold_ms": 276.8,
+   "hit": true,
+   "xy": [
+    "40",
+    "201"
+   ],
+   "prompt_tokens": 1028,
+   "completion_tokens": 10
+  },
+  {
+   "rep": 2,
+   "target": "Submit eval form button",
+   "cold_ms": 293.8,
+   "hit": true,
+   "xy": [
+    "40",
+    "321"
+   ],
+   "prompt_tokens": 1029,
+   "completion_tokens": 10
+  },
+  {
+   "rep": 2,
+   "target": "Name text input field",
+   "cold_ms": 279.9,
+   "hit": true,
+   "xy": [
+    "40",
+    "123"
+   ],
+   "prompt_tokens": 1029,
+   "completion_tokens": 10
+  },
+  {
+   "rep": 2,
+   "target": "Message text area",
+   "cold_ms": 277.8,
+   "hit": true,
+   "xy": [
+    "40",
+    "201"
+   ],
+   "prompt_tokens": 1028,
+   "completion_tokens": 10
+  }
+ ]
+}

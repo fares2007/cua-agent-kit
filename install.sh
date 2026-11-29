@@ -194,9 +194,11 @@ if not no_skills:
     if "claude" in agents:
         copy_skill(home / ".claude" / "skills" / "cua-computer-use")
         copy_skill(home / ".claude" / "skills" / "hybrid-chromium-browser", source_rel="hybrid/chromium-browser")
+        copy_skill(home / ".claude" / "skills" / "small-model-cascade")
     if any(a in agents for a in ("antigravity", "codex", "gemini", "devin")):
         copy_skill(home / ".agents" / "skills" / "cua-computer-use")
         copy_skill(home / ".agents" / "skills" / "hybrid-chromium-browser", source_rel="hybrid/chromium-browser")
+        copy_skill(home / ".agents" / "skills" / "small-model-cascade")
     if "cursor" in agents:
         dest = home / ".cursor" / "rules" / "cua-computer-use.mdc"
         body = (kit / "rules" / "AGENTS.md").read_text(encoding="utf-8")

@@ -1,0 +1,238 @@
+{
+  "proof": "V2-5 L0 extraction + cua-s1-forms cascade on local form",
+  "generated_at": "2026-11-29T20:04:18Z",
+  "task_spec_bytes": 102,
+  "threshold": 0.5,
+  "model": {
+    "checkpoint": "D:\\cua-s1-models\\cua-s1-forms\\cua-s1-forms.safetensors",
+    "config": {
+      "context_tokens": 224,
+      "encoder": "tinyx",
+      "heads": 4,
+      "hf_model": "Qwen/Qwen2.5-0.5B",
+      "layers": 2,
+      "option_tokens": 96,
+      "rank": 128,
+      "width": 128
+    },
+    "load_ms": 12.4,
+    "parameter_count": 706048,
+    "device": "cpu"
+  },
+  "direct": {
+    "runs": [
+      {
+        "status": "pass",
+        "decision_snapshot_bytes": 143,
+        "verification_snapshot_bytes": 391,
+        "snapshot_bytes": 534,
+        "action_receipt_bytes": 27,
+        "candidate_count": 3,
+        "error": "",
+        "duration_s": 1.706,
+        "frontier_input_bytes_est": 663
+      },
+      {
+        "status": "pass",
+        "decision_snapshot_bytes": 143,
+        "verification_snapshot_bytes": 391,
+        "snapshot_bytes": 534,
+        "action_receipt_bytes": 27,
+        "candidate_count": 3,
+        "error": "",
+        "duration_s": 1.617,
+        "frontier_input_bytes_est": 663
+      },
+      {
+        "status": "pass",
+        "decision_snapshot_bytes": 143,
+        "verification_snapshot_bytes": 391,
+        "snapshot_bytes": 534,
+        "action_receipt_bytes": 27,
+        "candidate_count": 3,
+        "error": "",
+        "duration_s": 1.645,
+        "frontier_input_bytes_est": 663
+      }
+    ],
+    "passes": 3,
+    "median_duration_s": 1.645,
+    "median_snapshot_bytes": 534,
+    "median_decision_snapshot_bytes": 143,
+    "median_frontier_input_bytes_est": 663
+  },
+  "cascade": {
+    "runs": [
+      {
+        "status": "pass",
+        "extraction_snapshot_bytes": 143,
+        "verification_snapshot_bytes": 391,
+        "snapshot_bytes": 534,
+        "candidate_count": 3,
+        "scorer_input_bytes": 506,
+        "inference_ms": 4.957,
+        "decisions": [
+          {
+            "role": "textbox",
+            "label": "Name",
+            "action": "fill",
+            "entity_index": 0,
+            "confidence": 0.948
+          },
+          {
+            "role": "textbox",
+            "label": "Message",
+            "action": "fill",
+            "entity_index": 1,
+            "confidence": 0.7818
+          },
+          {
+            "role": "button",
+            "label": "Submit eval form",
+            "action": "click",
+            "entity_index": null,
+            "confidence": 0.9997
+          }
+        ],
+        "executed": [
+          {
+            "action": "fill",
+            "label": "Name",
+            "confidence": 0.948
+          },
+          {
+            "action": "fill",
+            "label": "Message",
+            "confidence": 0.7818
+          },
+          {
+            "action": "click",
+            "label": "Submit eval form",
+            "confidence": 0.9997
+          }
+        ],
+        "decision_summary_bytes": 175,
+        "verification_report_bytes": 28,
+        "error": "",
+        "duration_s": 1.621,
+        "frontier_input_bytes_est": 305
+      },
+      {
+        "status": "pass",
+        "extraction_snapshot_bytes": 143,
+        "verification_snapshot_bytes": 391,
+        "snapshot_bytes": 534,
+        "candidate_count": 3,
+        "scorer_input_bytes": 506,
+        "inference_ms": 3.19,
+        "decisions": [
+          {
+            "role": "textbox",
+            "label": "Name",
+            "action": "fill",
+            "entity_index": 0,
+            "confidence": 0.948
+          },
+          {
+            "role": "textbox",
+            "label": "Message",
+            "action": "fill",
+            "entity_index": 1,
+            "confidence": 0.7818
+          },
+          {
+            "role": "button",
+            "label": "Submit eval form",
+            "action": "click",
+            "entity_index": null,
+            "confidence": 0.9997
+          }
+        ],
+        "executed": [
+          {
+            "action": "fill",
+            "label": "Name",
+            "confidence": 0.948
+          },
+          {
+            "action": "fill",
+            "label": "Message",
+            "confidence": 0.7818
+          },
+          {
+            "action": "click",
+            "label": "Submit eval form",
+            "confidence": 0.9997
+          }
+        ],
+        "decision_summary_bytes": 175,
+        "verification_report_bytes": 28,
+        "error": "",
+        "duration_s": 1.612,
+        "frontier_input_bytes_est": 305
+      },
+      {
+        "status": "pass",
+        "extraction_snapshot_bytes": 143,
+        "verification_snapshot_bytes": 391,
+        "snapshot_bytes": 534,
+        "candidate_count": 3,
+        "scorer_input_bytes": 506,
+        "inference_ms": 2.695,
+        "decisions": [
+          {
+            "role": "textbox",
+            "label": "Name",
+            "action": "fill",
+            "entity_index": 0,
+            "confidence": 0.948
+          },
+          {
+            "role": "textbox",
+            "label": "Message",
+            "action": "fill",
+            "entity_index": 1,
+            "confidence": 0.7818
+          },
+          {
+            "role": "button",
+            "label": "Submit eval form",
+            "action": "click",
+            "entity_index": null,
+            "confidence": 0.9997
+          }
+        ],
+        "executed": [
+          {
+            "action": "fill",
+            "label": "Name",
+            "confidence": 0.948
+          },
+          {
+            "action": "fill",
+            "label": "Message",
+            "confidence": 0.7818
+          },
+          {
+            "action": "click",
+            "label": "Submit eval form",
+            "confidence": 0.9997
+          }
+        ],
+        "decision_summary_bytes": 175,
+        "verification_report_bytes": 28,
+        "error": "",
+        "duration_s": 1.695,
+        "frontier_input_bytes_est": 305
+      }
+    ],
+    "passes": 3,
+    "median_duration_s": 1.621,
+    "median_snapshot_bytes": 534,
+    "median_scorer_input_bytes": 506,
+    "median_inference_ms": 3.19,
+    "median_decision_summary_bytes": 175,
+    "median_frontier_input_bytes_est": 305
+  },
+  "frontier_byte_reduction": 0.54
+}

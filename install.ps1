@@ -187,13 +187,16 @@ function Install-Skills([string[]]$Selected) {
     if ($NoSkills) { return }
     $skillSource = Join-Path $KitRoot "skills\cua-computer-use"
     $browserSkillSource = Join-Path $KitRoot "skills\hybrid\chromium-browser"
+    $cascadeSkillSource = Join-Path $KitRoot "skills\small-model-cascade"
     if ($Selected -contains "claude") {
         Copy-DirectoryContent $skillSource (Join-Path $HOME ".claude\skills\cua-computer-use")
         Copy-DirectoryContent $browserSkillSource (Join-Path $HOME ".claude\skills\hybrid-chromium-browser")
+        Copy-DirectoryContent $cascadeSkillSource (Join-Path $HOME ".claude\skills\small-model-cascade")
     }
     if (@($Selected | Where-Object { $_ -in @("antigravity", "codex", "gemini", "devin") }).Count -gt 0) {
         Copy-DirectoryContent $skillSource (Join-Path $HOME ".agents\skills\cua-computer-use")
         Copy-DirectoryContent $browserSkillSource (Join-Path $HOME ".agents\skills\hybrid-chromium-browser")
+        Copy-DirectoryContent $cascadeSkillSource (Join-Path $HOME ".agents\skills\small-model-cascade")
     }
     if ($Selected -contains "cursor") {
         $ruleDest = Join-Path $HOME ".cursor\rules\cua-computer-use.mdc"
