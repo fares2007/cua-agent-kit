@@ -83,7 +83,7 @@ def main():
             img_b64 = base64.b64encode(Path(shot).read_bytes()).decode()
             plan = [("Name text input field", "type", "Ada"), ("Message text area", "type", "cua-browser-check"), ("Submit eval form button", "click", None)]
             for label, kind, text in plan:
-                x, y, ms = ground(args.port, img_b64, f"Locate the {label}. Respond with only the coordinates (x, y).")
+                x, y, ms = ground(args.port, img_b64, f"Locate the center of the {label}. Respond with only the coordinates (x, y).")
                 click_xy(args.node_root, session, x, y)
                 if kind == "type":
                     ab(args.node_root, ["keyboard", "type", text], session)

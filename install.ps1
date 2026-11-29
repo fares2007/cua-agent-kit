@@ -264,6 +264,11 @@ if ($agentBrowser) {
     $Manual.Add("Optional browser lane: install agent-browser 0.43.0 or newer (for example 'npm install -g agent-browser@0.43.0' and then 'agent-browser install') for DOM/page work. cua-driver remains installed for exact-window browser control.")
 }
 
+$cascadeTool = Join-Path $KitRoot "tools\cascade_form.py"
+if (Test-Path -LiteralPath $cascadeTool) {
+    Write-Host "cascade tool: tools/cascade_form.py present (two-phase form filling; needs torch + cua-s1-forms checkpoint + agent-browser; see skills/small-model-cascade)"
+}
+
 Write-Host ""
 Write-Host "Selected agents: $($selected -join ', ')"
 if ($Changes.Count) { Write-Host "Changes:"; $Changes | ForEach-Object { Write-Host "  $_" } } else { Write-Host "No files changed." }

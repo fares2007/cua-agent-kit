@@ -218,6 +218,9 @@ if agent_browser:
     print(f"browser lane: agent-browser detected at {agent_browser} (winner for DOM/page work; use cua-driver for exact-window/browser chrome)")
 else:
     manual.append("Optional browser lane: install agent-browser 0.43.0 or newer (for example 'npm install -g agent-browser@0.43.0' and then 'agent-browser install') for DOM/page work. cua-driver remains installed for exact-window browser control.")
+cascade_tool = kit / "tools" / "cascade_form.py"
+if cascade_tool.exists():
+    print("cascade tool: tools/cascade_form.py present (two-phase form filling; needs torch + cua-s1-forms checkpoint + agent-browser; see skills/small-model-cascade)")
 
 print(f"Selected agents: {', '.join(agents)}")
 if changes:

@@ -48,7 +48,7 @@ Proven properties on the stress form: phase 1 executes all confident fills/check
 - **Ordering matters.** Fills before checks before clicks; never let a high-confidence submit execute while earlier fills are still escalated or unverified.
 - **Verify through an independent channel.** Same rule as every hybrid lane: the tier that acted is not the tier that proves. The eval proof verifies through exact result text in a fresh snapshot.
 - **cua-s1-forms input shape:** `render_context(form_title, element)` + entity options `fill <label>: <value>` then fixed `check/click/skip`, batched through `ByteCollator`, softmax over options. See `evals/cascade_form_proof.py` `score_elements` for the working 30-line integration.
-- **VLM prompting caveat:** naive "Locate the X" prompts return points at element top-left edges — functional for wide inputs, wrong for small buttons. Use the model's cookbook prompt format or postprocess toward element centers, and validate before clicking.
+- **VLM prompting, measured:** the prompt decides the point geometry. "Locate the X" returns top-left-edge points like (40, 321) — wrong for small buttons. **"Locate the center of the X" or "Point to the middle of X" returns true centers — measured (102, 327) vs ground truth (111, 335) on the eval Submit button.** Always prompt for center/middle and validate before clicking.
 
 ## Model inventory for this host
 
