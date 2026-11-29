@@ -2,14 +2,17 @@
 
 **Cua+** is a computer-use framework for coding agents: a hardened fork of [trycua/cua](https://github.com/trycua/cua)'s cua-driver (element_index targeting, working verify_state on native documents, a keyboard fallback chain, action auto-observe), this installable kit, a hybrid MCP+computer-use skills network, and a reproducible Windows eval harness.
 
-The measured result on the kit's 16-task Windows eval: **11 pass / 3 fail / 2 unknown for Cua+ vs 8/6/2 for the official 0.68.0 driver** — zero regressions, every number reproducible with `evals/run.py`.
+The measured result on the kit's 16-task Windows eval: **14 pass / 0 fail / 2 unknown for Cua+ vs 8/6/2 for the official 0.68.0 driver** — the two unknowns are intentional ownership refusals (non-empty clipboard, pre-existing Settings window), every number reproducible with `evals/run.py`.
 
-The kit has four parts:
+Cua+ v2 adds a measured token-efficiency and local-model story on top of the driver work: progressive skeleton/drill-down snapshots (64% smaller payloads on dense apps), machine-readable error dispositions with retry guidance, opt-in bounded auto-wait, an evidence-ranked browser-lane bake-off (agent-browser wins DOM/page work), a proven hybrid COM+GUI Excel pattern, and a small-model decision cascade — a 706K-parameter CPU scorer plus a local 3B VLM sidekick that provably completes forms end-to-end while the frontier model sees up to **88% fewer bytes** per task.
+
+The kit has these parts:
 
 1. **Installers** for Windows PowerShell and macOS/Linux shells that configure supported agents without clobbering existing MCP config.
-2. **A compact `cua-computer-use` skill** with operational references and an `AGENTS.md` rules snippet.
-3. **A deterministic GUI evaluation harness** (`uv run evals/run.py`) with scripted tasks and independent postconditions.
-4. **A committed baseline scorecard** for the official cua-driver 0.68.0 Windows release.
+2. **Skills**: `cua-computer-use` with operational references, `hybrid-chromium-browser` for lane routing, and `small-model-cascade` for tiered decision-making.
+3. **`tools/cascade_form.py`** — the invocable two-phase cascade tool: tiny-model mass execution, compact escalation questions for the frontier, submit hard-blocked until escalations are answered.
+4. **A deterministic GUI evaluation harness** (`uv run evals/run.py`) with scripted tasks and independent postconditions, plus reproducible lane/cascade proofs under `evals/` with committed evidence in `evals/results/`.
+5. **A committed baseline scorecard** for the official cua-driver 0.68.0 Windows release.
 
 The goal is not to hype GUI automation. It is to make the reliable path explicit: exact windows, narrow accessibility reads, fresh element tokens, typed browser actions, independent verification, and conservative cleanup.
 
