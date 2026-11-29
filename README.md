@@ -113,6 +113,16 @@ The skill lives at [`skills/cua-computer-use/SKILL.md`](skills/cua-computer-use/
 
 The material is adapted with attribution from the MIT-licensed upstream Cua Driver skill in `trycua/cua` (`libs/cua-driver/rust/Skills/cua-driver/`) plus operational observations made against the official 0.68.0 driver.
 
+## Hybrid skills network
+
+Some apps expose a native channel — an MCP server, a COM/scripting API, a CLI — alongside their GUI. The fastest correct way to drive them is *both at once*: the native channel for precise, bulk and semantic work, computer use for UI-only features, dialogs and visual truth, with each side verifying the other. This kit ships that methodology and per-app hybrid skills so agents use the most efficient channel immediately instead of rediscovering it per session:
+
+- [`docs/hybrid/methodology.md`](docs/hybrid/methodology.md) — the two-channel model, the decision matrix, the cross-verification loop, recovery ladder, runtime channel discovery;
+- [`docs/hybrid/skill-template.md`](docs/hybrid/skill-template.md) — how a hybrid skill is written;
+- [`skills/hybrid/`](skills/hybrid/) — per-app skills (Fusion 360, SolidWorks, Excel, Blender, KiCad, Chromium), each naming its native channel and what each channel cannot do. App coverage is a starting set, not a boundary — the template is the point.
+
+Status: methodology and skills are documented and statically validated; live per-app validation is tracked in the roadmap.
+
 ## Eval harness
 
 Requirements: Python 3.13+, `uv`, Windows 11 for the committed task set, and cua-driver.
@@ -167,6 +177,8 @@ Copy or adapt [`rules/AGENTS.md`](rules/AGENTS.md). The short version: exact win
 install.ps1                 Windows installer
 install.sh                  macOS/Linux installer
 skills/cua-computer-use/    agent skill and references
+skills/hybrid/              per-app hybrid skills (native channel + computer use)
+docs/hybrid/                hybrid methodology, template, pairing design
 rules/AGENTS.md             pasteable agent rules
 evals/run.py                deterministic GUI eval harness
 evals/fixtures/form.html    local browser form fixture
@@ -176,4 +188,4 @@ tests/                      installer and harness unit tests
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE).
+Apache-2.0. See [`LICENSE`](LICENSE). Upstream Cua Driver material is MIT-licensed and attributed where adapted.
