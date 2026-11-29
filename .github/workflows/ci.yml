@@ -18,6 +18,7 @@ jobs:
         run: |
           python -m pip install ruff
           python -m ruff check evals tests
+          python -m ruff format --check evals tests
       - name: Unit tests
         run: python tests/test_installers.py
       - name: PowerShell parser smoke
@@ -26,3 +27,27 @@ jobs:
           $errors = $null
           [System.Management.Automation.PSParser]::Tokenize((Get-Content -Raw install.ps1), [ref]$errors) | Out-Null
           if ($errors.Count) { $errors | Format-List; exit 1 }
+
+  shell-installer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test shell installer merge and idempotence in a temporary HOME
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          mkdir -p "$tmp/home" "$tmp/bin"
+          printf '%s\n' '#!/bin/sh' 'echo cua-driver 0.0-test' > "$tmp/bin/cua-driver"
+          chmod +x "$tmp/bin/cua-driver"
+          export HOME="$tmp/home"
+          ./install.sh --driver-path "$tmp/bin/cua-driver" --agents claude,codex,cursor > first.log
+          ./install.sh --driver-path "$tmp/bin/cua-driver" --agents claude,codex,cursor > second.log
+          python3 - <<'PYTEST'
+          import json, pathlib, os
+          home = pathlib.Path(os.environ['HOME'])
+          data = json.loads((home/'.claude.json').read_text())
+          assert data['mcpServers']['cua-driver']['args'] == ['mcp']
+          assert '[mcp_servers.cua-driver]' in (home/'.codex'/'config.toml').read_text()
+          assert (home/'.claude'/'skills'/'cua-computer-use'/'SKILL.md').exists()
+          PYTEST
+          grep -q 'unchanged:' second.log

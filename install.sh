@@ -60,12 +60,12 @@ echo "cua-driver: $DRIVER"
 
 if [ -z "$AGENTS" ]; then
   detected=""
-  [ -d "$HOME/.gemini" ] || command -v antigravity >/dev/null 2>&1 && detected="$detected antigravity"
-  [ -d "$HOME/.claude" ] || command -v claude >/dev/null 2>&1 && detected="$detected claude"
-  [ -d "$HOME/.codex" ] || command -v codex >/dev/null 2>&1 && detected="$detected codex"
-  [ -d "$HOME/.cursor" ] || command -v cursor >/dev/null 2>&1 && detected="$detected cursor"
-  command -v gemini >/dev/null 2>&1 && detected="$detected gemini"
-  [ -d "$HOME/.config/devin" ] && detected="$detected devin"
+  if [ -d "$HOME/.gemini" ] || command -v antigravity >/dev/null 2>&1; then detected="$detected antigravity"; fi
+  if [ -d "$HOME/.claude" ] || command -v claude >/dev/null 2>&1; then detected="$detected claude"; fi
+  if [ -d "$HOME/.codex" ] || command -v codex >/dev/null 2>&1; then detected="$detected codex"; fi
+  if [ -d "$HOME/.cursor" ] || command -v cursor >/dev/null 2>&1; then detected="$detected cursor"; fi
+  if command -v gemini >/dev/null 2>&1; then detected="$detected gemini"; fi
+  if [ -d "$HOME/.config/devin" ]; then detected="$detected devin"; fi
   AGENTS="$(echo "$detected" | tr ' ' ',' | sed 's/^,//;s/,$//')"
   [ -n "$AGENTS" ] || AGENTS="antigravity,claude,codex,cursor,gemini"
 fi
@@ -154,8 +154,20 @@ def merge_codex(path: Path) -> None:
     path.write_text(new, encoding="utf-8")
     changes.append(f"mcp config: {path}")
 
+def tree_same(src: Path, dest: Path) -> bool:
+    if not dest.exists():
+        return False
+    src_files = {p.relative_to(src): p for p in src.rglob("*") if p.is_file()}
+    dest_files = {p.relative_to(dest): p for p in dest.rglob("*") if p.is_file()}
+    return src_files.keys() == dest_files.keys() and all(
+        src_files[rel].read_bytes() == dest_files[rel].read_bytes() for rel in src_files
+    )
+
 def copy_skill(dest: Path) -> None:
     src = kit / "skills" / "cua-computer-use"
+    if tree_same(src, dest):
+        print(f"unchanged: {dest}")
+        return
     if dry_run:
         print(f"[dry-run] would copy {src} to {dest}")
         return
@@ -187,7 +199,9 @@ if not no_skills:
         dest = home / ".cursor" / "rules" / "cua-computer-use.mdc"
         body = (kit / "rules" / "AGENTS.md").read_text(encoding="utf-8")
         text = "---\ndescription: Use cua-driver for exact-window GUI automation\nalwaysApply: false\n---\n\n" + body
-        if dry_run:
+        if dest.exists() and dest.read_text(encoding="utf-8") == text:
+            print(f"unchanged: {dest}")
+        elif dry_run:
             print(f"[dry-run] would write Cursor rule {dest}")
         else:
             backup(dest)
