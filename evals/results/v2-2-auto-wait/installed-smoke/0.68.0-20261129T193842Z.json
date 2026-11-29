@@ -1,0 +1,60 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-11-29T19:38:07.810290+00:00",
+  "finished_at": "2026-11-29T19:38:42.422098+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-65b73f6d",
+  "tasks": [
+    {
+      "task_id": "notepad-press-key-enter",
+      "title": "Notepad press_key Return inserts newline",
+      "status": "pass",
+      "duration_s": 13.147,
+      "error": "",
+      "details": {
+        "independent_check": "document value gained a line break after the marker"
+      }
+    },
+    {
+      "task_id": "notepad-scroll-long-document",
+      "title": "Scroll a long Notepad document",
+      "status": "pass",
+      "duration_s": 15.412,
+      "error": "",
+      "details": {
+        "independent_check": "window PNG changed after scroll",
+        "width": 1200,
+        "height": 640,
+        "sampled_pixels": 170496,
+        "mean_abs_delta": 6.9963,
+        "changed_fraction": 0.065626
+      }
+    },
+    {
+      "task_id": "paint-pixel-click-tool",
+      "title": "Paint pixel click selects a tool",
+      "status": "pass",
+      "duration_s": 5.56,
+      "error": "",
+      "details": {
+        "independent_check": "fresh UIA selected state after x/y click",
+        "tool": "Pencil",
+        "x": 188.5,
+        "y": 68.5,
+        "route": "accessibility"
+      }
+    }
+  ],
+  "summary": {
+    "pass": 3,
+    "fail": 0,
+    "unknown": 0,
+    "total": 3,
+    "duration_s": 34.612
+  }
+}

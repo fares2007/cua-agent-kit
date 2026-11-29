@@ -1,0 +1,57 @@
+{
+  "window": {
+    "pid": 3044,
+    "window_id": 2623548,
+    "target_label": "Pencil"
+  },
+  "single_shot": {
+    "ok": false,
+    "elapsed_s": 0.015,
+    "code": "window_minimized",
+    "disposition": {
+      "delivery": "not_delivered",
+      "retry": "safe"
+    },
+    "text": "window_minimized; Element [17] resolves to (525,244), which is the Win32 iconic sentinel rather than a location on any display \u2014 window 0x28083c is minimized, so clicking would be posted off-screen and silently do nothing. Call bring_to_fro"
+  },
+  "exhausted": {
+    "ok": false,
+    "elapsed_s": 0.517,
+    "code": "window_minimized",
+    "disposition": {
+      "delivery": "not_delivered",
+      "retry": "safe"
+    },
+    "auto_wait": {
+      "attempts": 5,
+      "budget_ms": 500,
+      "elapsed_ms": 513,
+      "enabled": true,
+      "outcome": "exhausted"
+    },
+    "text": "window_minimized; Element [17] resolves to (525,244), which is the Win32 iconic sentinel rather than a location on any display \u2014 window 0x28083c is minimized, so clicking would be posted off-screen and silently do nothing. Call bring_to_fro"
+  },
+  "auto_wait": {
+    "ok": true,
+    "elapsed_s": 0.802,
+    "structured": {
+      "delivery": {
+        "mode": "background"
+      },
+      "effect": "unverifiable",
+      "hint": "The click was sent but nothing confirmed it. Read what changed before clicking again; a repeat can toggle or double-fire.",
+      "next_call": {
+        "arguments": {
+          "pid": 3044,
+          "session": "v22c-auto-wait-probe",
+          "since": "latest",
+          "window_id": 2623548
+        },
+        "tool": "get_window_state"
+      },
+      "route": "accessibility",
+      "summary": "Sent, effect not verified: Performed UIA Toggle on [17] (screen (525,244))."
+    },
+    "text": "The click was sent but nothing confirmed it. Read what changed before clicking again; a repeat can toggle or double-fire."
+  }
+}
