@@ -163,8 +163,8 @@ def tree_same(src: Path, dest: Path) -> bool:
         src_files[rel].read_bytes() == dest_files[rel].read_bytes() for rel in src_files
     )
 
-def copy_skill(dest: Path) -> None:
-    src = kit / "skills" / "cua-computer-use"
+def copy_skill(dest: Path, skill_name: str = "cua-computer-use", source_rel: str | None = None) -> None:
+    src = kit / "skills" / (source_rel or skill_name)
     if tree_same(src, dest):
         print(f"unchanged: {dest}")
         return
@@ -193,8 +193,10 @@ for agent in agents:
 if not no_skills:
     if "claude" in agents:
         copy_skill(home / ".claude" / "skills" / "cua-computer-use")
+        copy_skill(home / ".claude" / "skills" / "hybrid-chromium-browser", source_rel="hybrid/chromium-browser")
     if any(a in agents for a in ("antigravity", "codex", "gemini", "devin")):
         copy_skill(home / ".agents" / "skills" / "cua-computer-use")
+        copy_skill(home / ".agents" / "skills" / "hybrid-chromium-browser", source_rel="hybrid/chromium-browser")
     if "cursor" in agents:
         dest = home / ".cursor" / "rules" / "cua-computer-use.mdc"
         body = (kit / "rules" / "AGENTS.md").read_text(encoding="utf-8")
@@ -208,6 +210,12 @@ if not no_skills:
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(text, encoding="utf-8")
             changes.append(f"cursor rule: {dest}")
+
+agent_browser = shutil.which("agent-browser")
+if agent_browser:
+    print(f"browser lane: agent-browser detected at {agent_browser} (winner for DOM/page work; use cua-driver for exact-window/browser chrome)")
+else:
+    manual.append("Optional browser lane: install agent-browser 0.43.0 or newer (for example 'npm install -g agent-browser@0.43.0' and then 'agent-browser install') for DOM/page work. cua-driver remains installed for exact-window browser control.")
 
 print(f"Selected agents: {', '.join(agents)}")
 if changes:

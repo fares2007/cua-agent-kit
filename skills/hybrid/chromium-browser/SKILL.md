@@ -4,7 +4,7 @@ description: Use when operating Chrome/Edge/Brave/Chromium through both cua-driv
 metadata:
   app_id: chromium-browser
   native_channel_type: browser-automation-and-cdp-family
-  validation: docs-only
+  validation: live-bakeoff-local-form
   platforms: windows-macos-linux
 ---
 
@@ -32,7 +32,7 @@ Documented flow:
 3. Use typed browser actions (`browser_navigate`, `browser_click`, `browser_type`, `browser_pointer`, dialogs/download tools where exposed).
 4. Re-read fresh `get_browser_state`; do not reuse remembered refs or substitute raw CDP target IDs.
 
-This is the preferred browser-native route in cua-driver because it is target-bound and integrated with the CU window identity.
+This is the preferred cua-driver browser route because it is target-bound and integrated with the CU window identity. For DOM-only mutations, the V2-4 bake-off winner is agent-browser: 3/3 passes, 1.673 s median, 534-byte median snapshots versus Playwright MCP at 1.388 s/924 bytes and cua-driver at 6.565 s/4,785 bytes. Use agent-browser first when it is installed and the task is purely page/DOM work; use cua-driver when exact OS-window identity or visible browser chrome/presentation matters.
 
 ### DevTools/CDP-family channel
 
@@ -95,7 +95,7 @@ Explicit CU cannot-do/not-proven:
 
 ## Validation status
 
-Docs-only skeleton based on cua-driver browser documentation and public browser automation documentation. No browser was launched or attached for this task. Integration validation: exact target binding, read-only DOM query, one harmless form mutation in an owned profile/page, and CU cross-check.
+Live-validated for one local form workflow in `evals/results/v2-4-browser-lanes/`. agent-browser, Playwright MCP, and cua-driver all passed 3/3; agent-browser won on agent-token footprint with near-equal speed. Stagehand primitives were blocked because no LLM credential/endpoint was available. Complex SPA/auth/iframe/download/large-DOM behavior remains unvalidated.
 
 ## Sources
 

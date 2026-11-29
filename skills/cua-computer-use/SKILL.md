@@ -36,7 +36,7 @@ Cua Driver (`cua-driver`, from trycua/cua) is an accessibility-first computer-us
 
 ## Browser path
 
-For Chrome/Edge page content use the typed browser tools, not desktop pointer input:
+For Chrome/Edge page content, first choose the lane: use `agent-browser` when it is installed and the task is purely DOM/page mutation or extraction (it won the V2-4 local-form bake-off with the smallest agent-readable snapshots); use the typed browser tools below when exact native window identity, visible presentation, browser chrome, permission/download UI, or hybrid GUI verification matters. Never use desktop pointer input as a shortcut for DOM work:
 
 1. Prefer a driver-owned isolated profile when login state is not needed: `browser_prepare({allow_launch:true, profile:{mode:"isolated_new"}, session})`.
 2. List the `prepared_pid` windows, then bind with `get_browser_state({pid, window_id, session})`.

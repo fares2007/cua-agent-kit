@@ -186,11 +186,14 @@ function Copy-DirectoryContent([string]$Source, [string]$Destination) {
 function Install-Skills([string[]]$Selected) {
     if ($NoSkills) { return }
     $skillSource = Join-Path $KitRoot "skills\cua-computer-use"
+    $browserSkillSource = Join-Path $KitRoot "skills\hybrid\chromium-browser"
     if ($Selected -contains "claude") {
         Copy-DirectoryContent $skillSource (Join-Path $HOME ".claude\skills\cua-computer-use")
+        Copy-DirectoryContent $browserSkillSource (Join-Path $HOME ".claude\skills\hybrid-chromium-browser")
     }
     if (@($Selected | Where-Object { $_ -in @("antigravity", "codex", "gemini", "devin") }).Count -gt 0) {
         Copy-DirectoryContent $skillSource (Join-Path $HOME ".agents\skills\cua-computer-use")
+        Copy-DirectoryContent $browserSkillSource (Join-Path $HOME ".agents\skills\hybrid-chromium-browser")
     }
     if ($Selected -contains "cursor") {
         $ruleDest = Join-Path $HOME ".cursor\rules\cua-computer-use.mdc"
@@ -250,6 +253,13 @@ foreach ($agent in $selected) {
     }
 }
 Install-Skills $selected
+
+$agentBrowser = Get-Command agent-browser -ErrorAction SilentlyContinue
+if ($agentBrowser) {
+    Write-Host "browser lane: agent-browser detected at $($agentBrowser.Source) (winner for DOM/page work; use cua-driver for exact-window/browser chrome)"
+} else {
+    $Manual.Add("Optional browser lane: install agent-browser 0.43.0 or newer (for example 'npm install -g agent-browser@0.43.0' and then 'agent-browser install') for DOM/page work. cua-driver remains installed for exact-window browser control.")
+}
 
 Write-Host ""
 Write-Host "Selected agents: $($selected -join ', ')"
