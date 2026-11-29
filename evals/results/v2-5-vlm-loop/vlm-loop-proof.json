@@ -1,0 +1,33 @@
+{
+ "proof": "V2-5 L2 pixel-only loop closure",
+ "status": "pass",
+ "steps": [
+  {
+   "target": "Name text input field",
+   "xy": [
+    40,
+    123
+   ],
+   "grounding_ms": 377.8
+  },
+  {
+   "target": "Message text area",
+   "xy": [
+    40,
+    201
+   ],
+   "grounding_ms": 82.1
+  },
+  {
+   "target": "Submit eval form button",
+   "xy": [
+    40,
+    321
+   ],
+   "grounding_ms": 75.7
+  }
+ ],
+ "total_s": 2.69,
+ "note": "no accessibility refs or DOM selectors used for any action; verification via fresh snapshot",
+ "generated_at": "2026-11-29T20:13:54Z"
+}

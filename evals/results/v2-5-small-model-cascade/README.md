@@ -44,6 +44,10 @@ Holo1.5-3B Q4_K_M (Qwen2.5-VL-3B finetune, llama.cpp `-ngl 99`, ctx 8192) ground
 - Caveat: with the naive "Locate the X" prompt, predicted points cluster at the top-left edge of elements (x=40) — functional for wide inputs but not centered clicks. A production sidekick needs the Holo prompt format from the cookbook or a center-click postprocess (validate then bias to element center).
 - Probe script: `../../vlm_sidekick_probe.py`; raw rows in `vlm-sidekick-probe.json`.
 
+### L2 loop closure, proven end-to-end (`../v2-5-vlm-loop/vlm-loop-proof.json`)
+
+`../../vlm_loop_proof.py` closes the full pixel-only loop on the same form: one screenshot, then for each target Holo1.5-3B grounds the coordinates, agent-browser `mouse move/down/up` clicks exactly there, real keystrokes type into whatever received focus, and the submit click lands the same way. **Pass: exact `submitted name=Ada; message=cua-browser-check` verified in a fresh snapshot, 2.69 s total, zero accessibility refs or DOM selectors used for any action.** Grounding per step: 378 ms cold first call, then 76-82 ms. The top-left-edge coordinate bias did not matter on this form because every target is wide; small dense targets still need center-correction or better prompts.
+
 ## Token economics per task (this harness, measured)
 
 | Tier | Input cost per decision round | Latency | When to use |
@@ -58,6 +62,5 @@ The previous baseline behavior — frontier reads snapshots/pixels for every mic
 ## What is NOT yet proven
 
 - Generalization beyond one simple form: multi-page forms, OOD field labels, dynamic SPAs.
-- The L2→action loop end-to-end (VLM coordinate → click → verify) — measured here as grounding accuracy only.
 - Frontier escalation quality — no LLM credential exists on this host; the escalation mechanism is demonstrated, its downstream consumer is not.
 - Sustained operation: memory residency, multi-window interference, model-serving lifecycle automation.
