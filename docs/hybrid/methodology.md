@@ -78,8 +78,10 @@ Why this makes agents reliable:
 1. Native baseline: attach to the exact Excel `Application`, workbook, worksheet; read cell value/formula and workbook dirty state.
 2. Native mutation: write the formula/value through the Excel object model and calculate.
 3. Same-channel readback: read `Range.Value2` and `Range.Formula` and save only if the task authorized saving.
-4. Opposite-channel verification: `get_window_state` or screenshot of the exact Excel window shows the cell grid containing the expected displayed value and no warning banner/dialog. CU proves presentation, not formula semantics.
-5. Reconciliation: if COM says the formula is correct but the visible sheet differs, check worksheet identity, hidden rows/columns, calculation mode, merged cells, and the active workbook window.
+4. Opposite-channel verification: `get_window_state` or screenshot of the exact Excel window shows the cell grid containing the expected displayed value and no warning banner/dialog. CU proves presentation, not formula semantics. In the validated Windows `.xlsx` proof, visible grid cells were exposed as UIA `DataItem`s only when the read had enough depth/element budget; their values matched COM `Range.Text` (formatted display), not necessarily `Range.Value2`.
+5. Reconciliation: if COM says the formula is correct but the visible sheet differs, check worksheet identity, hidden rows/columns, calculation mode, merged cells, formatting, virtualization/scroll position, read truncation, and the active workbook window.
+
+Excel-specific write caveat proven in V2-3: do not use cua-driver `set_value` on a grid `DataItem` as a workbook write or as proof of commit. It can produce a fresh UIA readback showing the value while COM proves the workbook never committed it. For GUI-path edits, click/select the cell, type the value plus Enter, then verify committed state through COM.
 
 ### Worked example 4 — Chromium: page-aware mutation, native-window verification
 

@@ -1,0 +1,186 @@
+{
+  "markers": {
+    "api": "API-TO-CU-1795981790",
+    "cu": "CU-TO-API-1795981790",
+    "set_only": "SET-ONLY-1795981790"
+  },
+  "driver": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "driver_sha256": "5e550e118cc4114d69ec9835f493000b2a6b485ad2b5f74cc1250720355ac2f4",
+  "ownership": {
+    "preflight_no_excel_process": true,
+    "agent_created_scratch_workbook": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\cua-agent-kit\\evals\\results\\v2-3-excel-hybrid\\hybrid-proof-scratch.xlsx",
+    "proof_closes_only_owned_instance": true
+  },
+  "window": {
+    "pid": 50452,
+    "window_id": 3411770,
+    "title": "hybrid-proof-scratch - Excel"
+  },
+  "com_write": {
+    "ok": true,
+    "action": "write_a1",
+    "processId": null,
+    "workbook": "hybrid-proof-scratch.xlsx",
+    "sheet": "proof",
+    "activeCell": "A1",
+    "a1Value": "API-TO-CU-1795981790",
+    "a1Text": "API-TO-CU-1795981790",
+    "b1Formula": "",
+    "b1Value": "",
+    "b1Text": "",
+    "c1Value": "",
+    "c1Text": "",
+    "cells": "R1C1=API-TO-CU-1795981790"
+  },
+  "direction1": {
+    "cell": {
+      "actions": [
+        "invoke",
+        "select",
+        "set_value",
+        "text"
+      ],
+      "depth": 5,
+      "element_index": 187,
+      "element_token": "s00000001:187",
+      "enabled": true,
+      "frame": {
+        "h": 20,
+        "w": 64,
+        "x": 674,
+        "y": 270
+      },
+      "label": "A1",
+      "name": "A1",
+      "parent_index": 186,
+      "role": "DataItem",
+      "selected": true,
+      "value": "API-TO-CU-1795981790"
+    },
+    "pass": true
+  },
+  "formula_format_semantics": {
+    "com": {
+      "ok": true,
+      "action": "write_semantics",
+      "processId": null,
+      "workbook": "hybrid-proof-scratch.xlsx",
+      "sheet": "proof",
+      "activeCell": "A1",
+      "a1Value": "API-TO-CU-1795981790",
+      "a1Text": "API-TO-CU-1795981790",
+      "b1Formula": "=LEN(A1)",
+      "b1Value": "20",
+      "b1Text": "20",
+      "c1Value": "0.125",
+      "c1Text": "12.5%",
+      "cells": "R1C1=API-TO-CU-1795981790; R1C2=20; R1C3=0.125"
+    },
+    "uia_b1": {
+      "actions": [
+        "invoke",
+        "select",
+        "set_value",
+        "text"
+      ],
+      "depth": 5,
+      "element_index": 188,
+      "element_token": "s00000002:188",
+      "enabled": true,
+      "frame": {
+        "h": 20,
+        "w": 64,
+        "x": 738,
+        "y": 270
+      },
+      "label": "B1",
+      "name": "B1",
+      "parent_index": 186,
+      "role": "DataItem",
+      "selected": false,
+      "value": "20"
+    },
+    "uia_c1": {
+      "actions": [
+        "invoke",
+        "select",
+        "set_value",
+        "text"
+      ],
+      "depth": 5,
+      "element_index": 189,
+      "element_token": "s00000003:189",
+      "enabled": true,
+      "frame": {
+        "h": 20,
+        "w": 64,
+        "x": 802,
+        "y": 270
+      },
+      "label": "C1",
+      "name": "C1",
+      "parent_index": 186,
+      "role": "DataItem",
+      "selected": true,
+      "value": "12.5%"
+    },
+    "b1_uia_matches_text": true,
+    "c1_uia_matches_text": true,
+    "pass": true
+  },
+  "direction2": {
+    "click_ok": true,
+    "type_ok": true,
+    "click_effect": "unverifiable",
+    "type_effect": "unverifiable",
+    "com_scan": {
+      "ok": true,
+      "action": "scan",
+      "processId": null,
+      "workbook": "hybrid-proof-scratch.xlsx",
+      "sheet": "proof",
+      "activeCell": "A3",
+      "a1Value": "API-TO-CU-1795981790",
+      "a1Text": "API-TO-CU-1795981790",
+      "b1Formula": "=LEN(A1)",
+      "b1Value": "20",
+      "b1Text": "20",
+      "c1Value": "0.125",
+      "c1Text": "12.5%",
+      "cells": "R1C1=API-TO-CU-1795981790; R1C2=20; R1C3=0.125; R2C1=CU-TO-API-1795981790"
+    },
+    "uia_a2": {
+      "actions": [
+        "invoke",
+        "select",
+        "set_value",
+        "text"
+      ],
+      "depth": 5,
+      "element_index": 216,
+      "element_token": "s00000005:216",
+      "enabled": true,
+      "frame": {
+        "h": 20,
+        "w": 64,
+        "x": 674,
+        "y": 290
+      },
+      "label": "A2",
+      "name": "A2",
+      "parent_index": 186,
+      "role": "DataItem",
+      "selected": false,
+      "value": "CU-TO-API-1795981790"
+    },
+    "pass": true
+  },
+  "set_value_boundary": {
+    "tool_ok": true,
+    "effect": "unverifiable",
+    "uia_value": "SET-ONLY-1795981790",
+    "com_cells": "R1C1=API-TO-CU-1795981790; R1C2=20; R1C3=0.125; R2C1=CU-TO-API-1795981790",
+    "uia_shows_uncommitted_value": true
+  },
+  "pass": true
+}
