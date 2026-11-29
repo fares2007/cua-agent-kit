@@ -27,6 +27,21 @@ Measured on a 13-candidate stress form (`evals/results/v2-6-cascade-stress/`): c
 
 With the layer: 3/3 exact pass on the stress form, frontier cost 250 bytes vs 2,137 direct — **88% reduction, matching external agent-desktop claims on this kit's own harness**, at 8.65 ms of CPU inference for 13 elements.
 
+## The invocable tool: `tools/cascade_form.py`
+
+Validated live: two-phase form completion with exact verification and enforced safety. Use it instead of hand-driving forms:
+
+```bash
+# phase 1 — cheap mass execution, compact escalation output
+python tools/cascade_form.py --url <url> --entities '{"First name":"Maya",...}'   --session myform --keep-open
+# read the JSON: if status=needs-resolution, YOU answer the small pairing
+# question (this is the intended frontier spend — ~150 bytes, not snapshots)
+# phase 2 — resume same session with your answer
+python tools/cascade_form.py --session myform --resume --entities '<same json>'   --resolutions '{"Surname":"Last name"}' --submit --verify-text '<exact expected text>'
+```
+
+Proven properties on the stress form: phase 1 executes all confident fills/checks in ~10 ms of CPU inference and reports only the ambiguous residue; phase 2 resolves, submits, verifies exactly. Submit is **hard-blocked** while escalations are unanswered (verified live). The coverage audit understands resume: entities already present as field values never re-escalate. Always pass the same `--title` in both phases — scorer decisions are context-sensitive, and a consistent neutral title is the robust choice.
+
 ## Operating rules
 
 - **Confidence-gated escalation, never silent fallback.** Decisions below threshold must escalate visibly (the V2-5 demo: at threshold 0.95, fills at 0.948/0.782 correctly escalated instead of acting). A tiny scorer's confident `skip` on out-of-distribution labels is a known failure mode of cua-s1-forms (29.3% OOD accuracy) — treat skip-plus-low-margin as escalation, not success.

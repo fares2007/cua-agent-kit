@@ -1,0 +1,39 @@
+{
+ "proof": "V2-6 unified cascade_form tool \u2014 agent-ergonomic two-phase usage",
+ "generated_at": "2026-11-30T00:00:00Z",
+ "phase1": {
+  "status": "needs-resolution",
+  "executed": 5,
+  "inference_ms": 11.8,
+  "escalation": {
+   "uncovered_entities": [
+    "Last name",
+    "ZIP"
+   ],
+   "empty_fields": [
+    "Surname",
+    "Employer",
+    "Favorite color",
+    "How did you hear about us?"
+   ]
+  }
+ },
+ "phase2": {
+  "status": "complete",
+  "submitted": true,
+  "verified_exact": true,
+  "resolved": [
+   {
+    "label": "Surname",
+    "entity": "Last name"
+   }
+  ]
+ },
+ "safety_test": {
+  "scenario": "resume with --submit but no --resolutions",
+  "submitted": false,
+  "status": "needs-resolution",
+  "conclusion": "submit hard-blocked while escalations unanswered"
+ },
+ "tool": "tools/cascade_form.py"
+}
