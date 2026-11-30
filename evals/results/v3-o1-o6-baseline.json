@@ -1,0 +1,25 @@
+{
+ "o6": [
+  {
+   "mode": "default",
+   "ms": 411.9,
+   "content_bytes": 2365,
+   "structured_bytes": 2858,
+   "detail": "1 text block 2365B"
+  },
+  {
+   "mode": "skeleton",
+   "ms": 316.0,
+   "content_bytes": 2299,
+   "structured_bytes": 3053,
+   "detail": "2 text blocks: sizes [2235, 64]"
+  },
+  {
+   "mode": "no-screenshot",
+   "ms": 47.3,
+   "content_bytes": 2429,
+   "structured_bytes": 2737,
+   "detail": "2 text blocks: sizes [2365, 64]"
+  }
+ ]
+}
