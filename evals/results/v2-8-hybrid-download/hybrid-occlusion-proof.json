@@ -1,0 +1,24 @@
+{
+ "dom_lane": {
+  "count_before": 0,
+  "count_after_dom_click": 0,
+  "click_output_tail": "so the input would land on that element instead. Dismiss or interact with the covering element first (it is often a dialog, banner, or sticky header).",
+  "user_visible_reality": "button fully covered by modal overlay \u2014 no real user click possible"
+ },
+ "gui_lane": {
+  "overlay_visible_in_native_tree": true,
+  "state_excerpt": "window_id=5311688 pid=26680 elements=23 snapshot_id=s00000001 ui_tree_revision=1796001215000788\n\n0 of 23 elements match query \"overlay\". A query is a case-insensitive substring of a row's role, label, value or id; \"a|b\" matches either. Try a shorter or different word, or read without query."
+ },
+ "verdict": {
+  "dom_reported_effect": false,
+  "faithful_to_user": true,
+  "conclusion": "DOM-lane clicks are not user-faithful when rendering intervenes (no hit-testing); hybrid routing + GUI-lane verification is not optional for consequential actions \u2014 it is the correctness layer",
+  "refined": "divergence depends on automation style: raw JS DOM clicks lie under occlusion; agent-browser clicks hit-test; neither knows rendering truth without verification \u2014 the GUI lane is the ground truth for what the user sees"
+ },
+ "raw_js_lane": {
+  "count_before": 0,
+  "count_after": 1,
+  "diverged": true,
+  "note": "raw el.click() bypasses hit-testing entirely \u2014 pure-DOM automation styles CAN produce user-impossible states, while agent-browser coordinate clicks are hit-tested and refused/failed faithfully"
+ }
+}

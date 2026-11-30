@@ -1,0 +1,33 @@
+{
+ "phases": [
+  {
+   "phase": "dom-click",
+   "open_ms": 2736,
+   "click_ms": 59,
+   "click_output_tail": "\u2713 Done"
+  },
+  {
+   "phase": "gui-window-list",
+   "browser_windows": [
+    "- chrome.exe (pid 26680) \"Drafts (33) - qusai.altair@gmail.com - Gmail - Google Chrome\" [window_id: 5311688]"
+   ],
+   "elapsed_ms": 21
+  },
+  {
+   "phase": "gui-native-read",
+   "download_ui_hints": [],
+   "state_bytes": 1088
+  }
+ ],
+ "dom_introspection_note": "agent-browser can eval JS in page but has no visibility into browser-native download state",
+ "filesystem": {
+  "path": "C:\\Users\\Work\\Downloads\\hybrid-payload.bin",
+  "bytes": 4096,
+  "sha256_match": true
+ },
+ "verdict": {
+  "file_arrived_verified": true,
+  "thesis": "DOM lane performed the page action in milliseconds; neither DOM nor page JS could prove the download \u2014 only the filesystem lane could; the GUI lane owned native browser state",
+  "viability": "viable"
+ }
+}
