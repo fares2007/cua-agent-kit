@@ -62,6 +62,7 @@ def parse_xy(out: str, w: int, h: int) -> tuple[tuple[int, int] | None, str | No
 def vram_used_mib() -> int:
     out = subprocess.run(
         ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+        check=False,
         capture_output=True,
         text=True,
     )
@@ -107,7 +108,9 @@ def main() -> None:
             deadline = time.time() + 180
             while time.time() < deadline:
                 try:
-                    health = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{args.port}/health", timeout=2).read())
+                    health = json.loads(
+                        urllib.request.urlopen(f"http://127.0.0.1:{args.port}/health", timeout=2).read()
+                    )
                     if health.get("status") == "ok":
                         break
                 except Exception:

@@ -88,7 +88,13 @@ def serve() -> tuple[Server, threading.Thread, str]:
 
 
 def ab(ab_cmd: list[str], args: list[str], session: str) -> str:
-    cp = subprocess.run([*ab_cmd, *args, "--session", session], capture_output=True, text=True, timeout=30)
+    cp = subprocess.run(
+        [*ab_cmd, *args, "--session", session],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
     if cp.returncode:
         raise RuntimeError((cp.stderr + cp.stdout).strip()[:400])
     return cp.stdout
@@ -168,7 +174,9 @@ def main() -> None:
             deadline = time.time() + 120
             while time.time() < deadline:
                 try:
-                    health = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{args.port}/health", timeout=2).read())
+                    health = json.loads(
+                        urllib.request.urlopen(f"http://127.0.0.1:{args.port}/health", timeout=2).read()
+                    )
                     if health.get("status") == "ok":
                         break
                 except Exception:

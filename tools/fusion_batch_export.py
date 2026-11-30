@@ -289,7 +289,7 @@ def stage_script(
         "recent": recent,
         "next_step": (
             f"Focus Fusion 360, press Shift+S (Scripts and Add-Ins), select '{name}', "
-            f"click Run, then run: python tools/fusion_batch_export.py verify --output-dir \"{output_dir_resolved}\""
+            f'click Run, then run: python tools/fusion_batch_export.py verify --output-dir "{output_dir_resolved}"'
         ),
     }
 

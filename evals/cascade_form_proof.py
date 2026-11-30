@@ -86,7 +86,13 @@ def serve_fixtures() -> tuple[Server, threading.Thread, str]:
 
 
 def ab(ab_cmd: list[str], args: list[str], session: str) -> str:
-    cp = subprocess.run([*ab_cmd, *args, "--session", session], capture_output=True, text=True, timeout=30)
+    cp = subprocess.run(
+        [*ab_cmd, *args, "--session", session],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
     if cp.returncode:
         raise RuntimeError((cp.stderr + cp.stdout).strip()[:600])
     return cp.stdout
@@ -347,10 +353,7 @@ def main() -> None:
         vals = [r["frontier_input_bytes_est"] for r in result[key]["runs"] if r.get("frontier_input_bytes_est")]
         if vals:
             result[key]["median_frontier_input_bytes_est"] = round(statistics.median(vals), 1)
-    if (
-        "median_frontier_input_bytes_est" in result["direct"]
-        and "median_frontier_input_bytes_est" in result["cascade"]
-    ):
+    if "median_frontier_input_bytes_est" in result["direct"] and "median_frontier_input_bytes_est" in result["cascade"]:
         result["frontier_byte_reduction"] = round(
             1
             - result["cascade"]["median_frontier_input_bytes_est"]

@@ -46,7 +46,13 @@ def resolve_driver_path(explicit: str | None = None) -> str:
 
 
 def excel_running() -> bool:
-    cp = subprocess.run(["tasklist", "/FI", "IMAGENAME eq EXCEL.EXE", "/NH"], capture_output=True, text=True, timeout=10)
+    cp = subprocess.run(
+        ["tasklist", "/FI", "IMAGENAME eq EXCEL.EXE", "/NH"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
     return "EXCEL.EXE" in cp.stdout.upper()
 
 
@@ -95,7 +101,7 @@ def main() -> None:
             cmd += ["-Value", value]
         last = None
         for _ in range(12):
-            cp = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            cp = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=timeout)
             if cp.returncode == 0 and out_file.exists():
                 return json.loads(out_file.read_text(encoding="utf-8"))
             last = (cp.stderr or cp.stdout).strip()
@@ -105,6 +111,7 @@ def main() -> None:
     def close_excel() -> None:
         subprocess.run(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(com_ps1), "-Action", "close"],
+            check=False,
             capture_output=True,
             timeout=20,
         )
@@ -128,6 +135,7 @@ def main() -> None:
             "-Path",
             str(scratch),
         ],
+        check=False,
         capture_output=True,
         text=True,
         timeout=45,

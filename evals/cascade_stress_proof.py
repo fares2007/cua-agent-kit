@@ -96,7 +96,13 @@ def serve() -> tuple[Server, threading.Thread, str]:
 
 
 def ab(ab_cmd: list[str], args: list[str], session: str) -> str:
-    cp = subprocess.run([*ab_cmd, *args, "--session", session], capture_output=True, text=True, timeout=30)
+    cp = subprocess.run(
+        [*ab_cmd, *args, "--session", session],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
     if cp.returncode:
         raise RuntimeError((cp.stderr + cp.stdout).strip()[:500])
     return cp.stdout
@@ -299,7 +305,9 @@ def main() -> None:
                     elif d["label"] == "Submit registration":
                         correct += int(d["action"] == "click")
                 # frontier-visible bytes: task spec + escalation payloads + compact final report
-                task_spec = "Fill the registration form from the document entities, check required boxes, submit, verify."
+                task_spec = (
+                    "Fill the registration form from the document entities, check required boxes, submit, verify."
+                )
                 final_report = json.dumps({"submitted": submitted, "exact": exact}, separators=(",", ":"))
                 runs.append(
                     {
