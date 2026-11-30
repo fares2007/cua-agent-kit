@@ -13,6 +13,7 @@ import argparse
 import functools
 import http.server
 import json
+import os
 import platform
 import shutil
 import socketserver
@@ -1337,10 +1338,38 @@ def driver_version(driver: str) -> str:
     return output.replace("cua-driver", "").strip() or output
 
 
+def _default_driver_path() -> str:
+    env_driver = os.environ.get("CUA_DRIVER")
+    if env_driver:
+        return env_driver
+    which_driver = shutil.which("cua-driver") or shutil.which("cua-driver.exe")
+    if which_driver:
+        return which_driver
+    candidates: list[Path] = []
+    if os.name == "nt":
+        local_app_data = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        candidates.extend(
+            [
+                local_app_data / "Programs" / "Cua" / "cua-driver" / "bin" / "cua-driver.exe",
+                local_app_data / "Programs" / "trycua" / "cua-driver-rs" / "bin" / "cua-driver.exe",
+            ]
+        )
+    else:
+        candidates.extend(
+            [
+                Path.home() / ".cua-driver" / "bin" / "cua-driver",
+                Path.home() / ".local" / "bin" / "cua-driver",
+                Path("/usr/local/bin/cua-driver"),
+            ]
+        )
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    return str(candidates[0])
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    default_driver = (
-        shutil.which("cua-driver") or r"C:\Users\Work\AppData\Local\Programs\Cua\cua-driver\bin\cua-driver.exe"
-    )
+    default_driver = _default_driver_path()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--driver", default=default_driver, help="absolute path to cua-driver.exe")
     parser.add_argument("--output-dir", default=str(Path(__file__).resolve().parent / "results"))

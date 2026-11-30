@@ -19,40 +19,79 @@ Typical agent usage:
 
 Exit status is always 0 for a completed run; read the JSON report. Never
 submits with unresolved escalations: worst case is safe non-submission.
-Requires: agent-browser installed in --node-root, cua-s1 checkpoint, torch.
+Requires: agent-browser (standalone binary or Node install), cua-s1 checkpoint, torch.
 """
-import argparse, json, re, subprocess, sys, time
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import time
 from pathlib import Path
+from typing import Any
 
 SNAP_RE = re.compile(r'\s*- (textbox|button|checkbox) "([^"]+)" \[([^\]]*?)(?:, )?ref=(e\d+)\](?::\s*(.*))?$')
 
-def ab(node_root, args, session):
-    cli = Path(node_root) / "node_modules/agent-browser/bin/agent-browser.js"
-    cp = subprocess.run(["node", str(cli)] + args + ["--session", session], capture_output=True, text=True, timeout=30)
+
+def _load_resolvers() -> tuple[Any, Any]:
+    tools_dir = str(Path(__file__).resolve().parent)
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    from resolve import resolve_agent_browser_cmd, resolve_cua_s1
+
+    return resolve_agent_browser_cmd, resolve_cua_s1
+
+
+def ab(cmd_prefix: list[str], args: list[str], session: str) -> str:
+    cp = subprocess.run([*cmd_prefix, *args, "--session", session], capture_output=True, text=True, timeout=30)
     if cp.returncode:
         raise RuntimeError((cp.stderr + cp.stdout).strip()[:500])
     return cp.stdout
 
-def parse_snapshot(text):
+
+def parse_snapshot(text: str) -> list[dict[str, Any]]:
     rows = []
     for line in text.splitlines():
         m = SNAP_RE.match(line)
         if not m:
             continue
         role, label, flags, ref, value = m.groups()
-        rows.append({"role": role, "label": label, "ref": ref,
-                     "checked": "checked=true" in (flags or ""), "value": value or ""})
+        rows.append(
+            {
+                "role": role,
+                "label": label,
+                "ref": ref,
+                "checked": "checked=true" in (flags or ""),
+                "value": value or "",
+            }
+        )
     return rows
 
-def load_scorer(cua_s1_src, checkpoint):
-    sys.path.insert(0, str(Path(cua_s1_src).resolve()))
+
+def load_scorer(cua_s1_src: str | None, checkpoint: str) -> tuple[Any, Any, Any]:
+    if cua_s1_src and cua_s1_src not in sys.path:
+        sys.path.insert(0, cua_s1_src)
     import torch
     from cua_s1.model import load_checkpoint
-    model, collator, config = load_checkpoint(checkpoint, "cpu")
+
+    model, collator, _config = load_checkpoint(checkpoint, "cpu")
     return torch, model, collator
 
-def score_all(torch, model, collator, schema, title, candidates, entities):
+
+def score_all(
+    torch: Any,
+    model: Any,
+    collator: Any,
+    schema: Any,
+    title: str,
+    candidates: list[dict[str, Any]],
+    entities: list[Any],
+) -> tuple[list[dict[str, Any]], float]:
     from cua_s1.model import ChoiceExample
+
     options = tuple(schema.render_options(entities))
     rows = []
     for c in candidates:
@@ -67,11 +106,20 @@ def score_all(torch, model, collator, schema, title, candidates, entities):
     for c, p in zip(candidates, probs):
         ix = int(p.argmax())
         action, ent = schema.decode(ix, entities)
-        decisions.append({"ref": c["ref"], "role": c["role"], "label": c["label"],
-                          "action": action, "entity_index": ent, "confidence": round(float(p[ix]), 4)})
+        decisions.append(
+            {
+                "ref": c["ref"],
+                "role": c["role"],
+                "label": c["label"],
+                "action": action,
+                "entity_index": ent,
+                "confidence": round(float(p[ix]), 4),
+            }
+        )
     return decisions, round(infer_ms, 2)
 
-def main():
+
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", help="open this URL (phase 1)")
     ap.add_argument("--entities", help="JSON object of document labels to values")
@@ -83,68 +131,98 @@ def main():
     ap.add_argument("--verify-text", help="exact text expected in the page after submit")
     ap.add_argument("--title", default="Form", help="form title for scorer context; a neutral title is fine")
     ap.add_argument("--threshold", type=float, default=0.5)
-    ap.add_argument("--node-root", default=r"D:\cua-browser-lanes")
-    ap.add_argument("--cua-s1-src", default=r"C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-s1\python\src")
-    ap.add_argument("--checkpoint", default=r"D:\cua-s1-models\cua-s1-forms\cua-s1-forms.safetensors")
+    ap.add_argument("--agent-browser", help="path to agent-browser executable or CLI script (or set CUA_AGENT_BROWSER)")
+    ap.add_argument("--node-root", help="directory containing node_modules/agent-browser (or set CUA_BROWSER_NODE_ROOT)")
+    ap.add_argument("--cua-s1-src", help="optional path to cua_s1 python/src (or set CUA_S1_SRC)")
+    ap.add_argument("--checkpoint", help="path to cua-s1-forms.safetensors (or set CUA_S1_CHECKPOINT)")
     args = ap.parse_args()
-    report = {"status": "error", "session": args.session}
+
+    resolve_agent_browser_cmd, resolve_cua_s1 = _load_resolvers()
+    ab_cmd = resolve_agent_browser_cmd(args.agent_browser, node_root=args.node_root)
+    cua_s1_src, checkpoint = resolve_cua_s1(args.cua_s1_src, args.checkpoint)
+
+    report: dict[str, Any] = {"status": "error", "session": args.session}
     try:
         if not args.resume:
             if not args.url:
                 raise SystemExit("phase 1 requires --url")
-            ab(args.node_root, ["open", args.url], args.session)
+            ab(ab_cmd, ["open", args.url], args.session)
         entities_raw = json.loads(args.entities) if args.entities else {}
         resolutions = json.loads(args.resolutions) if args.resolutions else {}
-        sys.path.insert(0, str(Path(args.cua_s1_src).resolve()))
+        if cua_s1_src and cua_s1_src not in sys.path:
+            sys.path.insert(0, cua_s1_src)
         import cua_s1.schema as schema
         from cua_s1.schema import Entity
-        torch, model, collator = load_scorer(args.cua_s1_src, args.checkpoint)
+
+        torch, model, collator = load_scorer(cua_s1_src, checkpoint)
         entities = [Entity(k, v) for k, v in entities_raw.items()]
         started = time.monotonic()
-        snap = ab(args.node_root, ["snapshot", "-i"], args.session)
+        snap = ab(ab_cmd, ["snapshot", "-i"], args.session)
         candidates = parse_snapshot(snap)
         executed, consumed = [], set()
-        decisions, infer_ms = ([] , 0)
+        decisions, infer_ms = [], 0.0
         if entities:
             decisions, infer_ms = score_all(torch, model, collator, schema, args.title, candidates, entities)
-            order = sorted((d for d in decisions if d["action"] != "skip" and d["confidence"] >= args.threshold),
-                           key=lambda d: {"fill": 0, "check": 1, "click": 2}.get(d["action"], 9))
+            order = sorted(
+                (d for d in decisions if d["action"] != "skip" and d["confidence"] >= args.threshold),
+                key=lambda d: {"fill": 0, "check": 1, "click": 2}.get(d["action"], 9),
+            )
             for d in order:
                 if d["action"] == "fill" and d["entity_index"] is not None:
-                    ab(args.node_root, ["fill", "@" + d["ref"], entities[d["entity_index"]].value], args.session)
+                    ab(ab_cmd, ["fill", "@" + d["ref"], entities[d["entity_index"]].value], args.session)
                     consumed.add(d["entity_index"])
-                    executed.append({"action": "fill", "label": d["label"], "entity": entities[d["entity_index"]].label, "confidence": d["confidence"]})
+                    executed.append(
+                        {
+                            "action": "fill",
+                            "label": d["label"],
+                            "entity": entities[d["entity_index"]].label,
+                            "confidence": d["confidence"],
+                        }
+                    )
                 elif d["action"] == "check":
-                    row = next((r for r in parse_snapshot(ab(args.node_root, ["snapshot", "-i"], args.session)) if r["ref"] == d["ref"]), None)
+                    snap_rows = parse_snapshot(ab(ab_cmd, ["snapshot", "-i"], args.session))
+                    row = next((r for r in snap_rows if r["ref"] == d["ref"]), None)
                     if row and not row["checked"]:
-                        ab(args.node_root, ["click", "@" + d["ref"]], args.session)
+                        ab(ab_cmd, ["click", "@" + d["ref"]], args.session)
                         executed.append({"action": "check", "label": d["label"], "confidence": d["confidence"]})
         # resolution phase: apply agent-provided pairings
         resolved = []
         if resolutions:
-            midrows = parse_snapshot(ab(args.node_root, ["snapshot", "-i"], args.session))
+            midrows = parse_snapshot(ab(ab_cmd, ["snapshot", "-i"], args.session))
             label_to_entity = {e.label: i for i, e in enumerate(entities)}
             for field_label, entity_label in resolutions.items():
                 row = next((r for r in midrows if r["label"] == field_label), None)
                 ent_idx = label_to_entity.get(entity_label)
                 if row and ent_idx is not None and not row["value"]:
-                    ab(args.node_root, ["fill", "@" + row["ref"], entities[ent_idx].value], args.session)
+                    ab(ab_cmd, ["fill", "@" + row["ref"], entities[ent_idx].value], args.session)
                     consumed.add(ent_idx)
                     resolved.append({"label": field_label, "entity": entity_label})
         # validation: coverage audit + post-fill verification.
         # an entity is covered when a fill consumed it this run OR some field
         # already holds its exact value (the resume case), so re-running never
         # re-escalates work a previous phase completed.
-        postrows = parse_snapshot(ab(args.node_root, ["snapshot", "-i"], args.session))
+        postrows = parse_snapshot(ab(ab_cmd, ["snapshot", "-i"], args.session))
         present_values = {r["value"] for r in postrows if r["role"] == "textbox" and r["value"]}
         empty_fields = [r["label"] for r in postrows if r["role"] == "textbox" and not r["value"]]
-        uncovered = [entities[i].label for i in range(len(entities))
-                     if i not in consumed and entities[i].value not in present_values]
+        uncovered = [
+            entities[i].label
+            for i in range(len(entities))
+            if i not in consumed and entities[i].value not in present_values
+        ]
         escalations = []
         resolutions_given = args.resolutions is not None
         if uncovered and empty_fields and entities and not resolutions_given:
-            escalations.append({"kind": "pairing", "question": "Which empty fields, if any, should receive these uncovered entities? Answer with --resolutions (possibly '{}') ; fields that should stay empty need no entry.",
-                                 "empty_fields": empty_fields, "uncovered_entities": uncovered})
+            escalations.append(
+                {
+                    "kind": "pairing",
+                    "question": (
+                        "Which empty fields, if any, should receive these uncovered entities? "
+                        "Answer with --resolutions (possibly '{}') ; fields that should stay empty need no entry."
+                    ),
+                    "empty_fields": empty_fields,
+                    "uncovered_entities": uncovered,
+                }
+            )
         fill_audit = []
         for x in [e for e in executed if e["action"] == "fill"] + [dict(r, action="fill") for r in resolved]:
             ent = next((e for e in entities if e.label == x["entity"]), None)
@@ -154,17 +232,34 @@ def main():
         submitted = False
         verification = None
         if args.submit and not escalations and entities:
-            click_decision = next((d for d in decisions if d["action"] == "click" and "submit" in d["label"].casefold()), None)
+            click_decision = next(
+                (d for d in decisions if d["action"] == "click" and "submit" in d["label"].casefold()),
+                None,
+            )
             if click_decision:
                 row = next((r for r in postrows if r["label"] == click_decision["label"]), None)
                 if row:
-                    ab(args.node_root, ["click", "@" + row["ref"]], args.session)
+                    ab(ab_cmd, ["click", "@" + row["ref"]], args.session)
                     submitted = True
         if submitted or args.verify_text:
-            final = ab(args.node_root, ["snapshot"], args.session)
-            verification = {"verify_text": args.verify_text, "found": bool(args.verify_text and args.verify_text in final)}
+            final = ab(ab_cmd, ["snapshot"], args.session)
+            verification = {
+                "verify_text": args.verify_text,
+                "found": bool(args.verify_text and args.verify_text in final),
+            }
+        if escalations:
+            status = "needs-resolution"
+        elif submitted or not args.submit:
+            status = "complete"
+        else:
+            status = "incomplete"
+        hint = (
+            f"re-run with --resume --session {args.session} --resolutions '{{...}}' --submit"
+            if escalations
+            else ""
+        )
         report = {
-            "status": "needs-resolution" if escalations else ("complete" if (submitted or not args.submit) else "incomplete"),
+            "status": status,
             "session": args.session,
             "candidates": len(candidates),
             "inference_ms": infer_ms,
@@ -175,14 +270,17 @@ def main():
             "submitted": submitted,
             "verification": verification,
             "duration_s": round(time.monotonic() - started, 2),
-            "hint": "re-run with --resume --session %s --resolutions '{...}' --submit" % args.session if escalations else "",
+            "hint": hint,
         }
     except Exception as exc:
         report = {"status": "error", "error": f"{type(exc).__name__}: {str(exc)[:400]}", "session": args.session}
     if not args.keep_open and not report.get("escalations"):
-        try: ab(args.node_root, ["close"], args.session)
-        except Exception: pass
+        try:
+            ab(ab_cmd, ["close"], args.session)
+        except Exception:
+            pass
     print(json.dumps(report, indent=1))
+
 
 if __name__ == "__main__":
     main()

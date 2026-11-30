@@ -13,14 +13,28 @@ jobs:
         with:
           python-version: '3.13'
       - name: Compile Python files
-        run: python -m py_compile evals/cua_mcp.py evals/pngdiff.py evals/run.py tests/test_installers.py
+        run: >
+          python -m py_compile
+          tools/resolve.py
+          tools/cascade_form.py
+          tools/pixel_act.py
+          evals/cua_mcp.py
+          evals/pngdiff.py
+          evals/run.py
+          evals/browser_lane_bakeoff.py
+          evals/hybrid_download_proof.py
+          evals/hybrid_occlusion_proof.py
+          tests/test_installers.py
+          tests/test_tools.py
       - name: Ruff check
         run: |
           python -m pip install ruff
-          python -m ruff check evals tests
-          python -m ruff format --check evals tests
+          python -m ruff check tools evals/cua_mcp.py evals/pngdiff.py evals/run.py tests
+          python -m ruff format --check tools evals/cua_mcp.py evals/pngdiff.py evals/run.py tests
       - name: Unit tests
-        run: python tests/test_installers.py
+        run: |
+          python tests/test_installers.py
+          python tests/test_tools.py
       - name: PowerShell parser smoke
         shell: pwsh
         run: |
