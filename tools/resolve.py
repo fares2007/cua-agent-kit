@@ -18,6 +18,30 @@ DEFAULT_VLM_SUBPATHS: dict[str, tuple[str, str]] = {
 }
 
 
+def _machine_config() -> dict:
+    """Machine-local path overrides, read from ~/.cua-agent-kit.json (git-ignored,
+    per-machine). Shape: {"driver": "...", "llama_server": "...", "agent_browser": "...",
+    "browser_node_root": "...", "vlm_root": "...", "cua_s1_src": "...", "checkpoint": "..."}.
+    Resolution order everywhere stays: explicit flag > env var > this config > PATH/standard dirs."""
+    import json
+    for cand in (Path.home() / ".cua-agent-kit.json",):
+        try:
+            if cand.is_file():
+                data = json.loads(cand.read_text(encoding="utf-8"))
+                return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+    return {}
+
+
+def _config_path(key: str) -> Path | None:
+    value = _machine_config().get(key)
+    if not value:
+        return None
+    path = Path(str(value))
+    return path if path.exists() else None
+
+
 def _first_existing(candidates: list[Path]) -> Path | None:
     for candidate in candidates:
         if candidate.is_file():
@@ -39,6 +63,10 @@ def resolve_driver(explicit: str | None = None) -> str:
         if path.is_file():
             return str(path)
         raise FileNotFoundError(f"CUA_DRIVER points to missing file: {env_path}")
+
+    cfg = _config_path("driver")
+    if cfg is not None:
+        return str(cfg)
 
     for name in ("cua-driver", "cua-driver.exe"):
         found = shutil.which(name)
@@ -84,7 +112,7 @@ def resolve_agent_browser_cmd(explicit: str | None = None, node_root: str | None
             return _wrap_agent_browser_path(path)
         raise FileNotFoundError(f"agent-browser path not found: {explicit}")
 
-    env_path = os.environ.get("CUA_AGENT_BROWSER")
+    env_path = os.environ.get("CUA_AGENT_BROWSER") or _machine_config().get("agent_browser")
     if env_path:
         path = Path(env_path)
         if path.is_file():
@@ -118,7 +146,7 @@ def resolve_agent_browser_cmd(explicit: str | None = None, node_root: str | None
     if hit is not None:
         return [str(hit)]
 
-    env_root = os.environ.get("CUA_BROWSER_NODE_ROOT")
+    env_root = os.environ.get("CUA_BROWSER_NODE_ROOT") or _machine_config().get("browser_node_root")
     if env_root:
         cli = Path(env_root) / "node_modules" / "agent-browser" / "bin" / "agent-browser.js"
         if cli.is_file():
@@ -145,12 +173,16 @@ def resolve_llama_server(explicit: str | None = None) -> str:
             return str(path)
         raise FileNotFoundError(f"LLAMA_SERVER points to missing file: {env_path}")
 
+    cfg = _config_path("llama_server")
+    if cfg is not None:
+        return str(cfg)
+
     for name in ("llama-server", "llama-server.exe"):
         found = shutil.which(name)
         if found:
             return found
 
-    raise FileNotFoundError("llama-server executable not found; pass --llama-server or set LLAMA_SERVER")
+    raise FileNotFoundError("llama-server executable not found; pass --llama-server, set LLAMA_SERVER, or add llama_server to ~/.cua-agent-kit.json")
 
 
 def resolve_vlm_files(
@@ -175,7 +207,8 @@ def resolve_vlm_files(
         supported = ", ".join(sorted(DEFAULT_VLM_SUBPATHS))
         raise ValueError(f"unknown model key {model_key!r}; supported: {supported}")
 
-    base = models_dir or os.environ.get("CUA_MODELS_DIR")
+    cfg_root = _machine_config().get("vlm_root")
+    base = models_dir or os.environ.get("CUA_MODELS_DIR") or cfg_root
     if not base:
         raise FileNotFoundError(
             "VLM model directory not configured; pass --models-dir, set CUA_MODELS_DIR, or pass --model-path and --mmproj-path"
@@ -195,7 +228,7 @@ def resolve_cua_s1(
     checkpoint: str | None = None,
 ) -> tuple[str | None, str]:
     """Resolve optional cua_s1 source tree and required cua-s1-forms checkpoint path."""
-    src_raw = cua_s1_src or os.environ.get("CUA_S1_SRC")
+    src_raw = cua_s1_src or os.environ.get("CUA_S1_SRC") or _machine_config().get("cua_s1_src")
     resolved_src: str | None = None
     if src_raw:
         src_path = Path(src_raw)
@@ -203,7 +236,7 @@ def resolve_cua_s1(
             raise FileNotFoundError(f"cua_s1 source directory not found: {src_raw}")
         resolved_src = str(src_path.resolve())
 
-    ckpt_raw = checkpoint or os.environ.get("CUA_S1_CHECKPOINT")
+    ckpt_raw = checkpoint or os.environ.get("CUA_S1_CHECKPOINT") or _machine_config().get("checkpoint")
     if not ckpt_raw:
         models_dir = os.environ.get("CUA_MODELS_DIR")
         if models_dir:

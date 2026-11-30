@@ -75,3 +75,13 @@ python evals/vlm_sidekick_probe.py --llama-server <llama-server.exe> \
 ```
 
 Measured negative: Microsoft Florence-2-base-ft scores 0/3 on GUI phrase grounding (degenerates to whole image; natural-image training does not transfer to screens) and needs pinned transformers 4.x. See `evals/results/vlm-headtohead/NANO-AND-FLORENCE.md`.
+
+## Machine-local tool configuration
+
+`tools/pixel_act.py` and `tools/cascade_form.py` resolve their dependencies
+(driver, llama-server, VLM models, agent-browser, cua-s1) in this order:
+explicit CLI flag > env var > **`~/.cua-agent-kit.json`** > PATH/standard dirs.
+The JSON file is per-machine and never committed. Keys: `driver`,
+`llama_server`, `browser_node_root`, `vlm_root`, `cua_s1_src`, `checkpoint`.
+Write it once per machine and the tools run with no flags beyond the task itself.
+
