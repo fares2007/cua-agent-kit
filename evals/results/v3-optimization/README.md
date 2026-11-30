@@ -68,3 +68,16 @@ Verification share of a type+verify+re-read loop: **86% latency**. Targets:
 (a) investigate why verify_state costs 222ms (internal tree walk? settle
 polling? screenshot?) — biggest single lever; (b) encode since-diff re-reads
 as the default verification pattern in skills; (c) batch verify predicates.
+
+## FALSE-REGRESSION INCIDENT — RESOLVED (2026-11-30)
+
+The post-merge "regression" (8/6/2) was a harness artifact: after PR#2's
+portability refactor removed hardcoded fork paths, driverless eval runs
+resolved to the official installed driver (LOCALAPPDATA) instead of the
+fork. Every failing run tested the wrong binary. Fixed in kit d89e9ad —
+resolution now goes through tools/resolve.py machine config. Contributor
+input work (mouse hover-settle, same-pid restore logic) restored in full;
+the merge is validated green with it intact.
+
+OPERATIONAL RULE henceforth: before trusting any eval result, check
+driver_path in the results JSON — confirm it is the binary you meant to test.
