@@ -81,3 +81,25 @@ the merge is validated green with it intact.
 
 OPERATIONAL RULE henceforth: before trusting any eval result, check
 driver_path in the results JSON — confirm it is the binary you meant to test.
+
+## O1 CAPTURE LATENCY — SOLVED (2026-11-30)
+
+Root cause confirmed in source: every WGC capture built a D3D11 device,
+WinRT frame pool, and capture session from scratch, then tore them down —
+a flat ~296ms on XAML windows regardless of anything.
+
+Fix: persistent per-window capture sessions (wgc.rs). The pool keeps
+accumulating frames as DWM composes, so warm captures are frame-grab only.
+Correctness: WGC only produces frames when content changes, so an empty
+queue means the retained copy IS current — after a 48ms late-frame wait
+covering the compositor-latency race. Sessions dropped on resize/death/
+copy-failure/120s-idle, LRU-capped at 8.
+
+Measured on XAML Notepad capture-only reads:
+- cold (session creation): 337ms — unchanged, once per window
+- warm: **122ms median vs 296ms — 2.4x faster**, freshness verified
+  (post-typing capture serves the new frame), static consistent
+- remaining warm cost: frame copy + PNG encode + file write, inherent
+
+Second-order win not taken: Arc-sharing the retained BGRA instead of
+clone (~1-2ms memcpy) — not worth the complexity at this scale.
