@@ -1,0 +1,68 @@
+---
+name: cua-computer-use
+description: Operate real GUI applications through the cua-driver MCP server or CLI when a task genuinely requires desktop application control. Use for clicking, typing, reading window state, window layout, clipboard access, and browser automation on Windows, macOS, or Linux, especially when background operation must not steal the user's pointer or focus.
+---
+
+# Cua computer use
+
+Cua Driver (`cua-driver`, from trycua/cua) is an accessibility-first computer-use driver. Prefer an application API, CLI, or file operation when one can satisfy the task. Use GUI control only when the outcome lives in a window.
+
+## Structured refusals are guidance — follow next_call
+
+cua-driver errors are part of the tool contract, not dead ends. When a call is refused with structured fields like `next_call`/`suggestion`, that is the driver telling you the exact safe way to proceed. Example proven in the kit evals: `hotkey` Ctrl+N on modern Notepad fails with `xaml_accelerator_not_found` because XAML targets ignore injected background keys and Notepad advertises no UIA accelerator — the refusal names `allow_foreground_fallback:true` as the explicit per-call opt-in. Retrying with it succeeds (focus is borrowed and restored, reported in the result). Never treat a structured refusal as final failure before reading its recovery fields; equally, never bypass them with your own foreground tricks — the ladder exists to protect the user's focus and prevent double-fired input.
+
+## Setup facts
+
+- MCP command: the **absolute** path to `cua-driver` with args `["mcp"]`. Do not use bare `cua-driver` in GUI-launched agent configs; it is often not on that app's PATH.
+- Windows install: `irm https://cua.ai/driver/install.ps1 | iex`.
+- macOS/Linux install: `/bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)"`.
+- Health checks: `cua-driver --version`, `cua-driver doctor`, `cua-driver list-tools`, `cua-driver describe <tool>`.
+- One-shot CLI calls use the daemon (`cua-driver call <tool> '<json>'`). A persistent MCP stdio connection can own a private runtime on Windows/Linux and avoids daemon-version mismatch.
+
+## Core loop
+
+1. Discover with `list_windows({app})` or open with `launch_app({...})`. Keep the exact `pid` and `window_id`.
+2. Read the exact window with `get_window_state({pid, window_id, query, tree_format:"elements"})`. Use `query`, `max_elements`, and `max_depth` to keep reads small.
+3. Act on row `[N]` with `element_token: "<snapshot_id>:<N>"`. Never invent an index or reuse a token after a newer snapshot of that window.
+4. Prefer `run_steps({steps:[...], observe:{}})` for a sequence you already know. It batches actions and returns the changed state. Use `run_script` for loops/branches.
+5. Verify the postcondition from fresh state or `verify_state`. `Sent`, `effect:"unverifiable"`, and `unknown` are **not success**.
+6. End your lifecycle session with `end_session`; never stop a shared daemon just because your task ended.
+
+## Windows rules that bite
+
+- Modern Windows Store apps need their AUMID. Common examples: Calculator `Microsoft.WindowsCalculator_8wekyb3d8bbwe!App`, Notepad `Microsoft.WindowsNotepad_8wekyb3d8bbwe!App`, Paint `Microsoft.Paint_8wekyb3d8bbwe!App`, Settings `windows.immersivecontrolpanel_cw5n1h2txyewy!Microsoft.Windows.ImmersiveControlPanel`.
+- UWP windows often have an inner content HWND and an outer `ApplicationFrameHost` HWND. Trust the `(pid, window_id)` returned by `launch_app` and prove it with `get_window_state`; an inner HWND can have an empty tree.
+- Do not pass `start_minimized` for a UWP app you intend to drive visually. A minimized UWP frame can produce an empty tree and unclickable iconic coordinates.
+- Win11 Notepad is single-instance and restores prior tabs. Never type into an existing tab. Open a distinguishable new window when possible, click **Add New Tab**, write only there, and close only harness-created tabs without saving.
+- `hotkey` on modern XAML/UWP apps works only when an element exposes a matching AcceleratorKey; in Win11 Notepad Ctrl combinations commonly fail. Click the control or menu item instead.
+- `verify_state.expect` is a list of predicates, for example `{"element":{"selector":{"role":"Document"},"value_equals":"..."}}` or `{"window":{"bounds":{...,"tolerance_px":5}}}`. `unknown` is not success; Notepad document values currently often report `untrusted_source`.
+- Keep `delivery_mode:"background"` (the default). Do not request foreground delivery unless the user explicitly authorized visible control and the driver refused the background route.
+
+## Browser path
+
+For Chrome/Edge page content, first choose the lane: use `agent-browser` when it is installed and the task is purely DOM/page mutation or extraction (it won the V2-4 local-form bake-off with the smallest agent-readable snapshots); use the typed browser tools below when exact native window identity, visible presentation, browser chrome, permission/download UI, or hybrid GUI verification matters. Never use desktop pointer input as a shortcut for DOM work:
+
+1. Prefer a driver-owned isolated profile when login state is not needed: `browser_prepare({allow_launch:true, profile:{mode:"isolated_new"}, session})`.
+2. List the `prepared_pid` windows, then bind with `get_browser_state({pid, window_id, session})`.
+3. Snapshot a tab with `snapshot_format:"semantic_v2"`; act on current `refs` using `browser_type`, `browser_click`, `browser_pointer`, or `browser_navigate`.
+4. Re-snapshot after navigation or mutation. Refs are session/document/snapshot scoped.
+5. `end_session` closes a driver-owned isolated browser.
+
+## Safety
+
+- Do not touch passwords, payments, CAPTCHAs, anti-bot checks, or the user's open work.
+- Do not close, type into, resize, or otherwise modify windows you did not open.
+- Do not use desktop-scope input as a shortcut around exact-window refusals.
+- Do not read or overwrite the clipboard on an active machine unless the user asked for that or you have proven it is empty.
+- Confirm before destructive, irreversible, outward-facing actions (send, delete, purchase, publish).
+
+## References
+
+Load these only when needed:
+
+- `references/WORKFLOW.md` — observation, batching, verification, coordinates.
+- `references/WINDOWS.md` — Windows UWP/UIA details and failure map.
+- `references/BROWSER.md` — exact browser binding and typed actions.
+- `references/RUNTIME.md` — CLI versus MCP, sessions, daemon ownership.
+
+This skill is adapted with attribution from the MIT-licensed upstream Cua Driver skill in `trycua/cua` (`libs/cua-driver/rust/Skills/cua-driver/`) and from operational notes in the reference `cua-computer-use` skill by the same project authors.

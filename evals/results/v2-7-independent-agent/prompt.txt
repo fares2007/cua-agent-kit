@@ -1,0 +1,19 @@
+You are evaluating a computer-use framework. Read AGENTS.md in this directory first — it documents the cua-driver MCP tools you have access to.
+
+STRICT RULES for this evaluation:
+- For ALL GUI interaction you MUST use the cua-driver MCP tools (list_windows, get_window_state, click/type/etc as documented). Do NOT use any other computer-use capability, screenshots-as-images workarounds, or PowerShell UI automation. The point is to test THIS framework.
+- You may use shell commands only for launching apps, file verification, and reading this directory.
+
+TASKS (do them in order):
+1. Launch Paint (mspaint). Find it with list_windows.
+2. Read its window state with detail:"skeleton", then drill into one container of your choice. Note how many bytes/elements each read cost you versus what you needed.
+3. Click the pencil/brush tool and draw a short stroke on the canvas using mouse drag or a few clicks. If a pre-input failure occurs, use auto_wait_ms or the error disposition guidance to recover.
+4. Type nothing into Paint — instead open Notepad, type "hello from the framework", and verify the text using verify_state (not a screenshot).
+5. Close the windows you opened (your owned windows only).
+
+Then write a file FEEDBACK.md in this directory with honest feedback:
+- What worked well, what friction did you hit, what was confusing in the docs?
+- Token/observation cost impressions: were skeleton/drill useful? Were error messages actionable?
+- Any moment you wanted to abandon the framework and why.
+- Rate usability for an AI agent 1-10 and justify in one paragraph.
+Be specific and honest — negative feedback is more valuable than praise.

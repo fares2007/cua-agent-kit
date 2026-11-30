@@ -22,10 +22,10 @@ cua-driver errors are part of the tool contract, not dead ends. When a call is r
 ## Core loop
 
 1. Discover with `list_windows({app})` or open with `launch_app({...})`. Keep the exact `pid` and `window_id`.
-2. Read the exact window with `get_window_state({pid, window_id, query, tree_format:"elements"})`. Use `query`, `max_elements`, and `max_depth` to keep reads small.
+2. Read the exact window with `get_window_state({pid, window_id, detail:"skeleton"})` for a first look — dense apps cost 60%+ less than a full read. Collapsed containers print `drill="d<N>-<hash>"`; pass that string back as `drill` on a fresh read to expand just that region and get action tokens for it. Use `query` for a targeted full read instead when you already know exactly what you need. Pass `include_screenshot:false` when you do not need pixels — screenshots dominate the byte cost. Note drill re-reads invalidate prior element tokens; use tokens the drill returns.
 3. Act on row `[N]` with `element_token: "<snapshot_id>:<N>"`. Never invent an index or reuse a token after a newer snapshot of that window.
 4. Prefer `run_steps({steps:[...], observe:{}})` for a sequence you already know. It batches actions and returns the changed state. Use `run_script` for loops/branches.
-5. Verify the postcondition from fresh state or `verify_state`. `Sent`, `effect:"unverifiable"`, and `unknown` are **not success**.
+5. Verify the postcondition from fresh state or `verify_state`. `Sent`, `effect:"unverifiable"`, and `unknown` are **not success**. Nuance: `effect:"unverifiable"` with an attached observation that already shows the intended change means the action very likely landed — confirm with one cheap fresh read instead of re-acting (repeating a stateful action can double-fire it). `unverifiable` plus a fresh read showing NO change means the input did not land — see the mouse escalation ladder below.
 6. End your lifecycle session with `end_session`; never stop a shared daemon just because your task ended.
 
 ## Windows rules that bite
@@ -37,6 +37,9 @@ cua-driver errors are part of the tool contract, not dead ends. When a call is r
 - `hotkey` on modern XAML/UWP apps works only when an element exposes a matching AcceleratorKey; in Win11 Notepad Ctrl combinations commonly fail. Click the control or menu item instead.
 - `verify_state.expect` is a list of predicates, for example `{"element":{"selector":{"role":"Document"},"value_equals":"..."}}` or `{"window":{"bounds":{...,"tolerance_px":5}}}`. `unknown` is not success; Notepad document values currently often report `untrusted_source`.
 - Keep `delivery_mode:"background"` (the default). Do not request foreground delivery unless the user explicitly authorized visible control and the driver refused the background route.
+- Mouse escalation ladder: background mouse input can be reported delivered yet produce no effect on canvas-like surfaces (proven: a background drag/click on the Paint canvas leaves no stroke — single-pixel dots aside, PostMessage mouse sequences do not generate real stroke input there). When verification shows nothing landed: (a) if the user authorized visible control, re-issue with `delivery_mode:"foreground"` — focus is borrowed and restored, reported in the result; (b) otherwise report the limitation honestly instead of retrying identical no-ops. Never burn attempts repeating a verified-ineffective delivery mode.
+- Window identity: the process PID returned at launch can differ from the PID that owns the window you must target (observed with Notepad). Resolve identity by diffing `list_windows` before/after, then use the `(pid, window_id)` pair from the listing — never assume the launch PID owns the window.
+- Closing windows: title-bar Close buttons can advertise Invoke yet receive only ineffective PostMessage clicks. Prefer in-app menu paths (File -> Exit / Close window) or verified close flows, and confirm closure with a fresh `list_windows`.
 
 ## Browser path
 
