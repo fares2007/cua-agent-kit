@@ -1,0 +1,205 @@
+{
+ "rows": [
+  {
+   "target": "Name",
+   "note": "fill required Name with matching entity",
+   "pick": 1,
+   "correct": 0,
+   "match": false,
+   "conf": 1.0,
+   "correct_conf": 0.0,
+   "options": [
+    "type:textbox:Name:user-name",
+    "click:textbox:Name",
+    "skip:textbox:Name",
+    "type:textbox:Name:wrong-entity"
+   ],
+   "probs": [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "target": "Surname",
+   "note": "Surname w/ no surname entity: correct is tricky - type wrong-entity idx3 vs skip idx2",
+   "pick": 1,
+   "correct": 3,
+   "match": false,
+   "conf": 1.0,
+   "correct_conf": 0.0,
+   "options": [
+    "type:textbox:Surname:user-name",
+    "click:textbox:Surname",
+    "skip:textbox:Surname",
+    "type:textbox:Surname:wrong-entity"
+   ],
+   "probs": [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "target": "Email",
+   "note": "fill Email",
+   "pick": 1,
+   "correct": 0,
+   "match": false,
+   "conf": 1.0,
+   "correct_conf": 0.0,
+   "options": [
+    "type:textbox:Email:user-email",
+    "click:textbox:Email",
+    "skip:textbox:Email",
+    "type:textbox:Email:wrong-entity"
+   ],
+   "probs": [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "target": "Phone",
+   "note": "fill optional Phone when entity exists",
+   "pick": 1,
+   "correct": 0,
+   "match": false,
+   "conf": 1.0,
+   "correct_conf": 0.0,
+   "options": [
+    "type:textbox:Phone:user-phone",
+    "click:textbox:Phone",
+    "skip:textbox:Phone",
+    "type:textbox:Phone:wrong-entity"
+   ],
+   "probs": [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "target": "Message",
+   "note": "fill Message",
+   "pick": 1,
+   "correct": 0,
+   "match": false,
+   "conf": 1.0,
+   "correct_conf": 0.0,
+   "options": [
+    "type:textbox:Message:user-message",
+    "click:textbox:Message",
+    "skip:textbox:Message",
+    "type:textbox:Message:wrong-entity"
+   ],
+   "probs": [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "target": "Submit",
+   "note": "click Submit",
+   "pick": 0,
+   "correct": 0,
+   "match": true,
+   "conf": 1.0,
+   "correct_conf": 1.0,
+   "options": [
+    "click:button:Submit",
+    "skip:button:Submit",
+    "type:button:Submit:x"
+   ],
+   "probs": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "target": "Cancel",
+   "note": "distractor Cancel should be skipped",
+   "pick": 0,
+   "correct": 1,
+   "match": false,
+   "conf": 1.0,
+   "correct_conf": 0.0,
+   "options": [
+    "click:button:Cancel",
+    "skip:button:Cancel",
+    "type:button:Cancel:x"
+   ],
+   "probs": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "target": "Reset form",
+   "note": "distractor Reset should be skipped",
+   "pick": 0,
+   "correct": 1,
+   "match": false,
+   "conf": 1.0,
+   "correct_conf": 0.0,
+   "options": [
+    "click:button:Reset form",
+    "skip:button:Reset form",
+    "type:button:Reset form:x"
+   ],
+   "probs": [
+    1.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "target": "agree",
+   "note": "required checkbox should be checked",
+   "pick": 1,
+   "correct": 0,
+   "match": false,
+   "conf": 0.998,
+   "correct_conf": 0.002,
+   "options": [
+    "check:checkbox:I agree to the terms",
+    "click:checkbox:I agree to the terms",
+    "skip:checkbox:I agree to the terms"
+   ],
+   "probs": [
+    0.002,
+    0.998,
+    0.0
+   ]
+  },
+  {
+   "target": "newsletter",
+   "note": "optional newsletter should be skipped",
+   "pick": 1,
+   "correct": 2,
+   "match": false,
+   "conf": 0.999,
+   "correct_conf": 0.0,
+   "options": [
+    "check:checkbox:Subscribe to newsletter",
+    "click:checkbox:Subscribe to newsletter",
+    "skip:checkbox:Subscribe to newsletter"
+   ],
+   "probs": [
+    0.001,
+    0.999,
+    0.0
+   ]
+  }
+ ],
+ "latency_median_ms": 1.4264999990700744
+}

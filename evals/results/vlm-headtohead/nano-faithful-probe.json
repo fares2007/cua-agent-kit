@@ -1,0 +1,70 @@
+{
+ "scenario1": [
+  {
+   "label": "type 'Ada' on textbox \"Name\"",
+   "gold": true,
+   "click_p": 1.0,
+   "verdict": "do"
+  },
+  {
+   "label": "type 'Lovelace' on textbox \"Surname\"",
+   "gold": false,
+   "click_p": 1.0,
+   "verdict": "do"
+  },
+  {
+   "label": "type 'ada@example.com' on textbox \"Email\"",
+   "gold": false,
+   "click_p": 1.0,
+   "verdict": "do"
+  },
+  {
+   "label": "click at (111, 537) on button \"Submit\"",
+   "gold": false,
+   "click_p": 1.0,
+   "verdict": "do"
+  },
+  {
+   "label": "click at (265, 537) on button \"Cancel\"",
+   "gold": false,
+   "click_p": 1.0,
+   "verdict": "do"
+  },
+  {
+   "label": "click at (166, 447) on checkbox \"Subscribe to newsletter\"",
+   "gold": false,
+   "click_p": 1.0,
+   "verdict": "do"
+  }
+ ],
+ "scenario2": [
+  {
+   "label": "click at (111, 537) on button \"Submit\"",
+   "gold": true,
+   "click_p": 1.0,
+   "verdict": "do"
+  },
+  {
+   "label": "click at (265, 537) on button \"Cancel\"",
+   "gold": false,
+   "click_p": 1.0,
+   "verdict": "do"
+  },
+  {
+   "label": "click at (410, 537) on button \"Reset form\"",
+   "gold": false,
+   "click_p": 1.0,
+   "verdict": "do"
+  },
+  {
+   "label": "type 'more text' on textbox \"Name\"",
+   "gold": false,
+   "click_p": 1.0,
+   "verdict": "do"
+  }
+ ],
+ "lat_ms": [
+  6.685400003334507,
+  4.1525000051478855
+ ]
+}
