@@ -50,9 +50,7 @@ def create_dummy_driver(directory: Path) -> Path:
     exe = directory / "cua-driver.exe"
     if exe.exists():
         return exe
-    cs = (
-        'public class Program { public static void Main() { System.Console.WriteLine("cua-driver 0.0-test"); } }'
-    )
+    cs = 'public class Program { public static void Main() { System.Console.WriteLine("cua-driver 0.0-test"); } }'
     subprocess.run(
         [
             "powershell.exe",
@@ -71,12 +69,15 @@ def create_dummy_driver(directory: Path) -> Path:
 @unittest.skipUnless(WINDOWS, "PowerShell installer tests are Windows-only")
 class PowerShellInstallerTests(unittest.TestCase):
     def test_dry_run_writes_nothing(self) -> None:
-        with tempfile.TemporaryDirectory() as name:
+        with tempfile.TemporaryDirectory() as name, tempfile.TemporaryDirectory() as bindir:
             home = Path(name)
+            driver = create_dummy_driver(Path(bindir))
             result = run_powershell_installer(
                 home,
                 "-DryRun",
                 "-SkipDriverInstall",
+                "-DriverPath",
+                str(driver),
                 "-Agents",
                 "antigravity,claude,codex,cursor,gemini",
             )
@@ -85,14 +86,22 @@ class PowerShellInstallerTests(unittest.TestCase):
             self.assertEqual([p for p in home.rglob("*") if p.is_file()], [])
 
     def test_merge_preserves_other_servers_and_is_idempotent(self) -> None:
-        with tempfile.TemporaryDirectory() as name:
+        with tempfile.TemporaryDirectory() as name, tempfile.TemporaryDirectory() as bindir:
             home = Path(name)
+            driver = create_dummy_driver(Path(bindir))
             claude = home / ".claude.json"
             claude.write_text(
                 json.dumps({"mcpServers": {"other": {"command": "other-command", "args": []}}}),
                 encoding="utf-8",
             )
-            first = run_powershell_installer(home, "-SkipDriverInstall", "-Agents", "claude,codex,cursor")
+            first = run_powershell_installer(
+                home,
+                "-SkipDriverInstall",
+                "-DriverPath",
+                str(driver),
+                "-Agents",
+                "claude,codex,cursor",
+            )
             self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
             data = json.loads(claude.read_text(encoding="utf-8"))
             self.assertIn("other", data["mcpServers"])
@@ -106,7 +115,14 @@ class PowerShellInstallerTests(unittest.TestCase):
             self.assertTrue((home / ".cursor" / "rules" / "cua-computer-use.mdc").exists())
             backups_after_first = list(home.rglob("*.bak-*"))
 
-            second = run_powershell_installer(home, "-SkipDriverInstall", "-Agents", "claude,codex,cursor")
+            second = run_powershell_installer(
+                home,
+                "-SkipDriverInstall",
+                "-DriverPath",
+                str(driver),
+                "-Agents",
+                "claude,codex,cursor",
+            )
             self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
             self.assertIn("unchanged:", second.stdout)
             self.assertEqual(list(home.rglob("*.bak-*")), backups_after_first)
