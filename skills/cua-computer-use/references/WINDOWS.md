@@ -62,3 +62,12 @@ Windows scroll commonly uses posted scroll messages and may be `effect:"unverifi
 ## Input routing
 
 The default is background delivery. Foreground delivery is an explicit fallback requiring user authorization and driver permission; it can steal focus or move the pointer. On an active workstation, prefer an honest failure over escalating to foreground input.
+
+### Custom Qt toolbars and popup menus
+
+Custom-painted Qt toolbars (`QATToolBar-0`, `QTABTabBar-0`, `ToolbarFramework::QTView`) often expose only container `Group` nodes without child UIA buttons. When targeting them by pixel coordinates:
+
+- Background pixel clicks can still switch tabs cleanly without stealing focus.
+- Dropdown menus opened from custom toolbars often ignore background `PostMessage`, and single-call `delivery_mode:"foreground"` restores the previous foreground window right after clicking, sending `WM_ACTIVATE(WA_INACTIVE)` and immediately closing the popup menu.
+- If a multi-step menu sequence is authorized and unavoidable, hold foreground across steps with `bring_to_front` (or batch in `run_steps`) and restore afterward, or route through the application's native API/MCP channel instead.
+- Side-panel toggles shift top-bar icon positions horizontally; always re-capture a fresh screenshot before the next pixel click.

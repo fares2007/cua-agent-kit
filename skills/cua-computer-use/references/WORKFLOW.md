@@ -7,10 +7,14 @@ Adapted with attribution from the MIT-licensed upstream Cua Driver skill in `try
 `get_window_state` is the authoritative read. Always pass the exact `pid` and `window_id`. Start bounded:
 
 ```json
-{"pid":1234,"window_id":5678,"query":"Save|Cancel","tree_format":"elements","max_elements":250,"include_screenshot":false}
+{"pid":1234,"window_id":5678,"query":"Save|Cancel","tree_format":"markdown","max_elements":250,"include_screenshot":false}
 ```
 
-`query` is case-insensitive; `|` means OR. It is a projection of the same snapshot, not a guarantee that the whole window was searched. Rows `[N]` are addressed as `<snapshot_id>:<N>`. `tree_format:"elements"` is compact and structured; `markdown` is useful for a human-like outline; `both` roughly doubles output.
+`query` is case-insensitive; `|` means OR. It is a projection of the same snapshot, not a guarantee that the whole window was searched. Rows `[N]` are addressed as `<snapshot_id>:<N>`. `tree_format:"markdown"` (the default) prints rows directly in `content[]` text for LLM MCP hosts; `tree_format:"elements"` places structured rows only in `structuredContent.elements` (useful for programmatic harnesses like `evals/run.py`, but omitted by `content[]`-only MCP hosts); `both` roughly doubles output.
+
+Note that `detail:"skeleton"` and `drill` are Cua+ fork extensions — official `cua-driver` (`0.68.0`/`0.69.0`) rejects unknown keys with `additionalProperties: false`. Check the tool schema before using them.
+
+To capture pixels after a tree-only read without invalidating existing `element_token`s, call `get_window_state` with `include_accessibility_tree:false` and `screenshot_out_file`.
 
 Use `since` for incremental work: `latest` means only what changed since your previous read of that exact window/session; a revision number resumes from a known revision. Empty or degraded trees can be transient in a newly opened packaged app: retry once after a short wait before falling back.
 
