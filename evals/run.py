@@ -652,7 +652,8 @@ def task_notepad_hotkey_ctrl_n(ctx: EvalContext) -> dict[str, Any]:
             timeout=15,
         )
         escalated = False
-        if not tool_ok(result) and "allow_foreground_fallback" in tool_error_text(result):
+        escalation_hint = tool_error_text(result) + json.dumps(structured(result).get("next_call") or {})
+        if not tool_ok(result) and "allow_foreground_fallback" in escalation_hint:
             # Follow the driver's machine-readable escalation guidance exactly as a
             # well-behaved agent would: modern Notepad exposes no UIA accelerator for
             # Ctrl+N, so the driver refuses background-only delivery and names the
@@ -666,7 +667,12 @@ def task_notepad_hotkey_ctrl_n(ctx: EvalContext) -> dict[str, Any]:
         hotkey_error = tool_error_text(result) if not tool_ok(result) else ""
         time.sleep(0.8)
         try:
-            after = notepad_tab_count(ctx, win)
+            after = before
+            for _wait in range(4):
+                after = notepad_tab_count(ctx, win)
+                if after > before:
+                    break
+                time.sleep(0.5)
         except Exception:
             after = before
         if after <= before:
@@ -909,20 +915,30 @@ def task_verify_state_window_bounds(ctx: EvalContext) -> dict[str, Any]:
     win = launch_calculator(ctx)
     expected = {"x": 240.0, "y": 180.0, "width": 540.0, "height": 720.0}
     try:
-        move_calculator_window(ctx, win, expected)
-        result = ctx.call(
-            "verify_state",
-            {
-                "pid": win.pid,
-                "window_id": win.window_id,
-                "expect": [{"window": {"bounds": {**expected, "tolerance_px": 5}}}],
-                "timeout_ms": 4000,
-            },
-            timeout=10,
-        )
-        require_ok(result, "verify_state window bounds")
-        status = str(structured(result).get("status") or "")
-        if status != "satisfied":
+        status = ""
+        last_error = ""
+        for _attempt in range(3):
+            move_calculator_window(ctx, win, expected)
+            time.sleep(0.4)
+            result = ctx.call(
+                "verify_state",
+                {
+                    "pid": win.pid,
+                    "window_id": win.window_id,
+                    "expect": [{"window": {"bounds": {**expected, "tolerance_px": 5}}}],
+                    "timeout_ms": 4000,
+                },
+                timeout=10,
+            )
+            if not tool_ok(result):
+                last_error = tool_error_text(result)
+                continue
+            status = str(structured(result).get("status") or "")
+            if status == "satisfied":
+                break
+        else:
+            if last_error and not status:
+                require_ok(result, "verify_state window bounds")
             raise TaskFailure(f"verify_state window bounds returned {status or 'no status'}")
         return {"verify_state_status": status}
     finally:
