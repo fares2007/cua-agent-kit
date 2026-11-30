@@ -55,3 +55,16 @@ present = True**. GPU server terminated after. Two integration bugs found and
 fixed by testing: mmproj filename, and the actuation contract (driver pixel
 rung is click/type_text with x,y in window-local screenshot pixels — no mouse
 tool). Total pixel-lane action cost ~1.3s warm.
+
+## O3 verification economics baseline (o3-verification-baseline.json)
+
+Per-operation medians, Notepad, tree-only:
+- type action: 43ms / 488B response
+- verify_state: **222ms** / 431B — 5x the action's latency; dominates careful loops
+- since-diff re-read: 51ms / 1,074B — cheap; the correct verification pattern
+- fresh full read: 49ms / 6,389B (with structured) — 6x the bytes of a diff read
+
+Verification share of a type+verify+re-read loop: **86% latency**. Targets:
+(a) investigate why verify_state costs 222ms (internal tree walk? settle
+polling? screenshot?) — biggest single lever; (b) encode since-diff re-reads
+as the default verification pattern in skills; (c) batch verify predicates.
