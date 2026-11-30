@@ -132,7 +132,9 @@ def main() -> None:
     ap.add_argument("--title", default="Form", help="form title for scorer context; a neutral title is fine")
     ap.add_argument("--threshold", type=float, default=0.5)
     ap.add_argument("--agent-browser", help="path to agent-browser executable or CLI script (or set CUA_AGENT_BROWSER)")
-    ap.add_argument("--node-root", help="directory containing node_modules/agent-browser (or set CUA_BROWSER_NODE_ROOT)")
+    ap.add_argument(
+        "--node-root", help="directory containing node_modules/agent-browser (or set CUA_BROWSER_NODE_ROOT)"
+    )
     ap.add_argument("--cua-s1-src", help="optional path to cua_s1 python/src (or set CUA_S1_SRC)")
     ap.add_argument("--checkpoint", help="path to cua-s1-forms.safetensors (or set CUA_S1_CHECKPOINT)")
     args = ap.parse_args()
@@ -253,11 +255,7 @@ def main() -> None:
             status = "complete"
         else:
             status = "incomplete"
-        hint = (
-            f"re-run with --resume --session {args.session} --resolutions '{{...}}' --submit"
-            if escalations
-            else ""
-        )
+        hint = f"re-run with --resume --session {args.session} --resolutions '{{...}}' --submit" if escalations else ""
         report = {
             "status": status,
             "session": args.session,

@@ -31,6 +31,16 @@ jobs:
           python -m pip install ruff
           python -m ruff check tools evals/cua_mcp.py evals/pngdiff.py evals/run.py tests
           python -m ruff format --check tools evals/cua_mcp.py evals/pngdiff.py evals/run.py tests
+      - name: Provision stub cua-driver for Windows installer tests
+        shell: powershell
+        run: |
+          $bin = Join-Path $env:LOCALAPPDATA "Programs\Cua\cua-driver\bin"
+          New-Item -ItemType Directory -Force -Path $bin | Out-Null
+          $exe = Join-Path $bin "cua-driver.exe"
+          if (-not (Test-Path -LiteralPath $exe)) {
+            $cs = 'public class Program { public static void Main() { System.Console.WriteLine("cua-driver 0.0-test"); } }'
+            Add-Type -TypeDefinition $cs -OutputAssembly $exe -OutputType ConsoleApplication
+          }
       - name: Unit tests
         run: |
           python tests/test_installers.py
@@ -54,8 +64,8 @@ jobs:
           printf '%s\n' '#!/bin/sh' 'echo cua-driver 0.0-test' > "$tmp/bin/cua-driver"
           chmod +x "$tmp/bin/cua-driver"
           export HOME="$tmp/home"
-          ./install.sh --driver-path "$tmp/bin/cua-driver" --agents claude,codex,cursor > first.log
-          ./install.sh --driver-path "$tmp/bin/cua-driver" --agents claude,codex,cursor > second.log
+          bash ./install.sh --driver-path "$tmp/bin/cua-driver" --agents claude,codex,cursor > first.log
+          bash ./install.sh --driver-path "$tmp/bin/cua-driver" --agents claude,codex,cursor > second.log
           python3 - <<'PYTEST'
           import json, pathlib, os
           home = pathlib.Path(os.environ['HOME'])
