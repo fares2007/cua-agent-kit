@@ -40,6 +40,12 @@ cd cua-agent-kit
 .\install.ps1 -Agents antigravity,claude,codex,cursor,gemini
 ```
 
+Include optional hybrid app skills (e.g. `fusion360`, `excel`, or `all`):
+
+```powershell
+.\install.ps1 -Agents antigravity -HybridSkills fusion360,excel
+```
+
 Preview first:
 
 ```powershell
@@ -52,7 +58,7 @@ Preview first:
 git clone <this-repo>
 cd cua-agent-kit
 chmod +x install.sh
-./install.sh --agents claude,codex,cursor
+./install.sh --agents claude,codex,cursor --hybrid-skills fusion360
 ```
 
 Preview first:
@@ -63,12 +69,13 @@ Preview first:
 
 The installer:
 
-- installs cua-driver with the official installer when it is missing;
+- installs cua-driver with the official installer when it is missing (falling back automatically to `trycua/cua` GitHub Releases if `cua.ai` is unreachable);
 - resolves the **absolute** driver path;
-- merges an MCP entry named `cua-driver` without deleting other servers;
+- merges an MCP entry named `cua-driver` without deleting other servers (handling empty/whitespace JSON configs safely and refusing non-object JSON);
 - writes a timestamped backup before changing an existing config;
 - is idempotent;
-- copies the skill/rules into agent-appropriate locations;
+- copies the skill/rules into agent-appropriate locations (including Antigravity's `~/.gemini/config/skills/` global discovery root alongside `~/.agents/skills/`);
+- detects `agent-browser` on `PATH` or standalone binary locations (no Node.js required if using the standalone Windows release binary `agent-browser-win32-x64.exe`);
 - prints manual Devin instructions instead of guessing an unverified schema.
 
 Supported agent flags: `antigravity`, `claude`, `codex`, `cursor`, `gemini`, `devin`. When `-Agents`/`--agents` is omitted, the installer tries to detect installed agents. Devin config is not written automatically because this project does not use or install the Devin CLI and could not verify its current schema.

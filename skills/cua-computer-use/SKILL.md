@@ -14,15 +14,27 @@ cua-driver errors are part of the tool contract, not dead ends. When a call is r
 ## Setup facts
 
 - MCP command: the **absolute** path to `cua-driver` with args `["mcp"]`. Do not use bare `cua-driver` in GUI-launched agent configs; it is often not on that app's PATH.
-- Windows install: `irm https://cua.ai/driver/install.ps1 | iex`.
-- macOS/Linux install: `/bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)"`.
+- Windows install: `irm https://cua.ai/driver/install.ps1 | iex` (if `cua.ai` is unreachable, `install.ps1` falls back to `trycua/cua` GitHub Releases `cua-driver-rs-v*`).
+- macOS/Linux install: `/bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)"` (with automatic GitHub Releases fallback in `install.sh`).
 - Health checks: `cua-driver --version`, `cua-driver doctor`, `cua-driver list-tools`, `cua-driver describe <tool>`.
-- One-shot CLI calls use the daemon (`cua-driver call <tool> '<json>'`). A persistent MCP stdio connection can own a private runtime on Windows/Linux and avoids daemon-version mismatch.
+- One-shot CLI calls use the daemon (`cua-driver call <tool> '<json>'`). On Windows PowerShell 5.1, pipe JSON via stdin (`'{"pid":1234,"window_id":5678}' | cua-driver call ...`) so quotes are not stripped. A persistent MCP stdio connection can own a private runtime on Windows/Linux and avoids daemon-version mismatch.
+
+## Hybrid application routes
+
+Before driving a complex application with GUI input, run `python tools/cua_preflight.py` (when the kit repo is present) or check whether a `hybrid-*` skill exists for it (`skills/hybrid/<app>/SKILL.md`, e.g., Fusion 360, SolidWorks, Blender, Excel, KiCad, Chromium). If one exists, read that skill before mutating the app:
+
+- use the native channel (MCP, COM, IPC, or CLI) for precise, bulk, or semantic work;
+- use `cua-driver` for visual state, dialogs, UI-only controls, and opposite-channel verification;
+- for custom-painted toolbars or canvas targets with no UIA rows, use `python tools/cua_vision.py grid <shot.png> <grid.png> --crop x1,y1,x2,y2 --scale 2` to read exact screenshot-space coordinates without guessing, and `cua_vision.py diff before.png after.png` to verify visual change and locate `changed_bbox`;
+- fall back to CU-only only when the skill permits it, and report reduced semantic confidence.
 
 ## Core loop
 
 1. Discover with `list_windows({app})` or open with `launch_app({...})`. Keep the exact `pid` and `window_id`.
-2. Read the exact window with `get_window_state({pid, window_id, detail:"skeleton"})` for a first look — dense apps cost 60%+ less than a full read. Collapsed containers print `drill="d<N>-<hash>"`; pass that string back as `drill` on a fresh read to expand just that region and get action tokens for it. Use `query` for a targeted full read instead when you already know exactly what you need. Pass `include_screenshot:false` when you do not need pixels — screenshots dominate the byte cost. Note drill re-reads invalidate prior element tokens; use tokens the drill returns.
+2. Read the exact window narrowly:
+   - On **official `cua-driver` (`0.68.0`/`0.69.0`)**, use `get_window_state({pid, window_id, max_elements:250, query:"...", include_screenshot:false})` and incremental `since:"latest"`. Parameters like `detail:"skeleton"` and `drill` are **Cua+ fork extensions** and are rejected by `additionalProperties: false` on official builds — check the tool schema before passing them.
+   - Keep `tree_format:"markdown"` (the default) in interactive LLM sessions. `tree_format:"elements"` writes rows only into `structuredContent.elements`, which `content[]`-only MCP hosts omit while still invalidating prior `element_token`s.
+   - Pass `include_screenshot:false` when you only need UIA tokens, and note that a tree-only read leaves no screenshot frame for pixel `x,y` actions. Follow with `get_window_state({pid, window_id, include_accessibility_tree:false, screenshot_out_file:"..."})` to capture pixels without invalidating current `element_token`s.
 3. Act on row `[N]` with `element_token: "<snapshot_id>:<N>"`. Never invent an index or reuse a token after a newer snapshot of that window.
 4. Prefer `run_steps({steps:[...], observe:{}})` for a sequence you already know. It batches actions and returns the changed state. Use `run_script` for loops/branches.
 5. Verify the postcondition from fresh state or `verify_state`. `Sent`, `effect:"unverifiable"`, and `unknown` are **not success**. Nuance: `effect:"unverifiable"` with an attached observation that already shows the intended change means the action very likely landed — confirm with one cheap fresh read instead of re-acting (repeating a stateful action can double-fire it). `unverifiable` plus a fresh read showing NO change means the input did not land — see the mouse escalation ladder below.
@@ -40,6 +52,8 @@ cua-driver errors are part of the tool contract, not dead ends. When a call is r
 - Mouse escalation ladder: background mouse input can be reported delivered yet produce no effect on canvas-like surfaces (proven: a background drag/click on the Paint canvas leaves no stroke — single-pixel dots aside, PostMessage mouse sequences do not generate real stroke input there). When verification shows nothing landed: (a) if the user authorized visible control, re-issue with `delivery_mode:"foreground"` — focus is borrowed and restored, reported in the result; (b) otherwise report the limitation honestly instead of retrying identical no-ops. Never burn attempts repeating a verified-ineffective delivery mode.
 - Window identity: the process PID returned at launch can differ from the PID that owns the window you must target (observed with Notepad). Resolve identity by diffing `list_windows` before/after, then use the `(pid, window_id)` pair from the listing — never assume the launch PID owns the window.
 - Closing windows: title-bar Close buttons can advertise Invoke yet receive only ineffective PostMessage clicks. Prefer in-app menu paths (File -> Exit / Close window) or verified close flows, and confirm closure with a fresh `list_windows`.
+- Custom Qt toolbars & focus-dismissed popup menus: some Qt/desktop toolbars (e.g., Autodesk Fusion's `QATToolBar-0` and `QTABTabBar-0`) are custom-painted without child UIA buttons. Background pixel clicks can switch tabs, while dropdown menus may ignore background `PostMessage`. A single `delivery_mode:"foreground"` click immediately restores the prior foreground window afterward, which sends `WM_ACTIVATE(WA_INACTIVE)` and dismisses the menu before a follow-up step can land. For authorized multi-step menu flows, keep focus across steps with `bring_to_front` (or batch inside `run_steps`), or prefer the app's native API/MCP channel.
+- Panel toggles shift coordinates: toggling sidebars (e.g., Fusion's Data Panel) shifts top-bar icons horizontally. Always capture a fresh screenshot before computing new pixel coordinates.
 
 ## Browser path
 

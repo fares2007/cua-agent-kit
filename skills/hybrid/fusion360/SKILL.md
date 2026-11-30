@@ -4,7 +4,7 @@ description: Use when operating Autodesk Fusion (Fusion 360) through both cua-dr
 metadata:
   app_id: fusion360
   native_channel_type: mcp-to-tcp-addin-python-api
-  validation: static-machine-recon-only
+  validation: partial-live-cu-only
   platforms: windows
 ---
 
@@ -31,9 +31,14 @@ Never save over, close, delete, share, publish, export to a destination the user
 3. Use `click`, `type_text`, `set_value`, `hotkey`, `press_key`, `scroll`, `zoom`, or `run_steps`; default `delivery_mode:"background"`. Foreground/desktop is an authorized escalation.
 4. Verify at checkpoints with fresh state/screenshot. `verify_state` `unknown` means unknown.
 
-Fusion CU notes:
+Fusion CU notes (live-observed on Windows, Qt 6.8 `Qt683QWindowIcon`):
 
-- Expected process/window: `Fusion360.exe`, title usually contains `Autodesk Fusion` and a design name. Exact names are machine/version dependent.
+- Expected process/window: `Fusion360.exe`, title usually contains `Autodesk Fusion` and the active design or `Home`. Exact names are machine/version dependent.
+- Home tab (`Fusion Home Tab (HomeTab)` WebView) exposes rich UIA for Recent project cards (`Custom` with `invoke` + `Text "<design name>"`), search box, and action buttons.
+- Top document tabs (`QTABTabBar-0`) and the Quick Access Toolbar (`QATToolBar-0` / `ToolbarFramework::QTView`) are custom-painted Qt containers without child UIA buttons for File, Home, Data Panel, Save, or document tabs.
+- Background pixel clicks (`delivery_mode:"background"`) switch open document tabs cleanly without stealing focus.
+- Toggling the Data Panel shifts top-bar icons horizontally (~480px at 1568px scaled width); always take a fresh screenshot before computing pixel coordinates.
+- `QATToolBar-0` File dropdown menu ignores background `PostMessage` and auto-dismisses on single-call `delivery_mode:"foreground"` focus restore (`WM_ACTIVATE(WA_INACTIVE)`). Avoid GUI File -> Export menu loops for batch exports; prefer the native Fusion Python API (`ExportManager`) or an authorized Fusion add-in.
 - Browser tree and ribbon often have useful UIA; canvas geometry does not. Do not infer bodies/features from pixels alone.
 - Startup, sign-in, update, cloud sync, recovery, licensing, or document migration dialogs may block the model. CU is often the only proof such a dialog exists.
 
@@ -60,9 +65,9 @@ Important behavior:
 - Error envelopes can be nested: outer transport may say `status:"success"` while `result.ok:false` carries `error_kind`, `error_message`, hints, and traceback. The published cached 0.1.0 server only marks top-level `status == "error"` or a top-level `error` key as MCP `isError`, so a nested application failure may be displayed as `OK`. Upstream `main` has improved structured error mapping, but that improvement is not proof of what the locally resolved package does. Always inspect `ok`/error fields explicitly; do not rely only on MCP `isError`.
 - Some mutation commands return before/after `deltas` for counts/mass/bounds. Treat deltas as useful native evidence, not visual proof.
 
-## 3. Local machine setup findings (2026-11-29)
+## 3. Reference-machine reconnaissance findings (2026-11-29)
 
-These are facts from read-only machine reconnaissance, not live validation:
+These paths and MCP config observations are from a specific reference machine (do not assume `Fusion360MCP` or `uvx` is installed on every host — verify locally first):
 
 - Fusion executable exists at `%LOCALAPPDATA%\Autodesk\webdeploy\production\39e8a3d5e919c70b05ef3ebfe9c6bfc8d9ee001e\Fusion360.exe`.
 - API stubs exist under `%APPDATA%\Autodesk\Autodesk Fusion 360\API\Python\defs\adsk` (`core.py`, `fusion.py`). They confirm the object paths used below.
@@ -253,6 +258,24 @@ extrude.name = 'W6_BoxExtrude'
 2. Read-only evidence to gather: configured command/args, client MCP log tail, package versions if already cached. Do not print secrets or edit config.
 3. Known likely cause on this machine: MCP SDK 2.x incompatibility. Proposed fix: constrain `mcp<2` (for example `mcp==1.30.0`) or install a fixed `fusion360-mcp-server` release if one exists.
 4. Integration validation must run the proposed server in a test environment and then validate with Fusion running and add-in started. Until then, all native Fusion recipes remain `docs/static-only`.
+
+### Flow G — Batch export `.f3d` archives via native Fusion API
+
+Prefer the Fusion API (`adsk.fusion.ExportManager`) over GUI `File -> Export` dialogs when exporting one or more designs to `.f3d` archives (after confirming the destination folder with the user):
+
+```python
+import adsk.core, adsk.fusion
+
+app = adsk.core.Application.get()
+design = adsk.fusion.Design.cast(app.activeProduct)
+export_mgr = design.exportManager
+opts = export_mgr.createFusionArchiveExportOptions(r"C:\path\to\output\design.f3d")
+ok = export_mgr.execute(opts)
+```
+
+Cross-verification:
+1. Same-channel readback: `execute(opts)` returns `True` (and `app.activeDocument.name` matches the intended design).
+2. Opposite-channel verification: filesystem check confirms `<name>.f3d` exists with nonzero byte size, and `cua-driver` `get_window_state` on the Fusion window shows no modal error or cloud-export dialog.
 
 ## 9. Safety notes
 
