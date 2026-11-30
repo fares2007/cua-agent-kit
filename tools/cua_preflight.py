@@ -18,18 +18,59 @@ from pathlib import Path
 from typing import Any
 
 
+def _fallback_resolve_driver() -> str:
+    env_path = os.environ.get("CUA_DRIVER")
+    if env_path and Path(env_path).is_file():
+        return str(Path(env_path).resolve())
+    which = shutil.which("cua-driver")
+    if which:
+        return which
+    local_app_data = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+    for candidate in (
+        local_app_data / "Programs" / "Cua" / "cua-driver" / "bin" / "cua-driver.exe",
+        local_app_data / "Programs" / "trycua" / "cua-driver-rs" / "bin" / "cua-driver.exe",
+        Path.home() / ".local" / "bin" / "cua-driver",
+    ):
+        if candidate.is_file():
+            return str(candidate)
+    raise FileNotFoundError("cua-driver not found on PATH or standard install directories")
+
+
+def _fallback_resolve_agent_browser_cmd() -> list[str]:
+    env_path = os.environ.get("CUA_AGENT_BROWSER")
+    if env_path and Path(env_path).is_file():
+        p = Path(env_path)
+        return ["node", str(p)] if p.suffix.lower() in {".js", ".mjs", ".cjs"} else [str(p)]
+    which = shutil.which("agent-browser")
+    if which:
+        return [which]
+    local_app_data = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+    standalone = local_app_data / "Programs" / "agent-browser" / "agent-browser.exe"
+    if standalone.is_file():
+        return [str(standalone)]
+    node_root = os.environ.get("CUA_BROWSER_NODE_ROOT")
+    if node_root:
+        cli = Path(node_root) / "node_modules" / "agent-browser" / "bin" / "agent-browser.js"
+        if cli.is_file():
+            return ["node", str(cli)]
+    raise FileNotFoundError("agent-browser not found on PATH or standard install directories")
+
+
 def _load_resolvers() -> tuple[Any, Any]:
     tools_dir = str(Path(__file__).resolve().parent)
     if tools_dir not in sys.path:
         sys.path.insert(0, tools_dir)
-    from resolve import resolve_agent_browser_cmd, resolve_driver
+    try:
+        from resolve import resolve_agent_browser_cmd, resolve_driver
 
-    return resolve_driver, resolve_agent_browser_cmd
+        return resolve_driver, resolve_agent_browser_cmd
+    except ImportError:
+        return _fallback_resolve_driver, _fallback_resolve_agent_browser_cmd
 
 
 def _run_version(cmd: list[str]) -> str:
     try:
-        cp = subprocess.run([*cmd, "--version"], capture_output=True, text=True, timeout=8)
+        cp = subprocess.run([*cmd, "--version"], check=False, capture_output=True, text=True, timeout=8)
         out = (cp.stdout or cp.stderr).strip()
         return out.splitlines()[0] if out else f"exit {cp.returncode}"
     except Exception as exc:
@@ -38,7 +79,13 @@ def _run_version(cmd: list[str]) -> str:
 
 def _detect_driver_flavor(driver_path: str) -> str:
     try:
-        cp = subprocess.run([driver_path, "describe", "get_window_state"], capture_output=True, text=True, timeout=8)
+        cp = subprocess.run(
+            [driver_path, "describe", "get_window_state"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
         text = cp.stdout + "\n" + cp.stderr
         if '"detail"' in text and '"drill"' in text:
             return "cua-plus"
