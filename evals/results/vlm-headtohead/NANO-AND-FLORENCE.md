@@ -59,3 +59,22 @@ justify the cascade's actual tier choices.
 | Florence-2-base-ft | 231M | 850ms CPU, fragile deps | **0/3 GUI grounding** | not viable for GUI |
 | Holo1.5-3B Q4_K_M | 3B | 280ms, 4.1GB VRAM | 9/9 w/ center-prompt | pixel sidekick when VRAM tight |
 | UI-TARS-1.5-7B Q4_K_M | 7B | 353ms, 6.5GB VRAM | 9/9 center-accurate | default pixel sidekick |
+
+## Microsoft OmniParser-v2.0 icon detection (positive result)
+
+Measured after Florence-2. The YOLO icon-detection half of OmniParser
+(`icon_detect/model.pt`, ultralytics in a venv, CPU-only):
+
+- 133 ms per frame on CPU, no server, no GPU, no fragile remote code.
+- On the eval-form screenshot: 4 detections, **3/3 target interactables
+  covered** with correct centers — Message area conf 0.97, Submit button 0.93,
+  lower-confidence boxes cover the text inputs (`omniparser-probe.json`).
+- Detection is incomplete for small/low-contrast inputs (only 4 boxes for a
+  denser form) but every emitted box was a real interactable — high precision,
+  moderate recall at default threshold.
+- **Verdict: validated as pixel-lane L0 extraction.** The pixel lane is now
+  complete in evidence: OmniParser detects candidate interactable boxes from a
+  screenshot (133ms CPU), a VLM sidekick (UI-TARS/Holo) supplies semantic
+  grounding/labeling, and the driver acts on coordinates. The icon_caption
+  (Florence-2 fine-tune) half was not measured — labeling is already covered
+  better by the VLM sidekicks.
