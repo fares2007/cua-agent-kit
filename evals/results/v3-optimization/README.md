@@ -45,3 +45,13 @@ blockers are driver-level, now precisely specced:
 
 Driver rebuild batch deferred to next session: compile cycle exceeds remaining
 session budget; patches are specced in STATE.md.
+
+## O5 pixel_act proof (completed same session)
+
+`tools/pixel_act.py` end-to-end on Notepad: capture-only read (360ms) -> Holo
+grounding of "text editing area" (511ms, xy 701,301) -> driver click+type at
+screenshot-pixel coordinates (435ms) -> independent UIA verification: **text
+present = True**. GPU server terminated after. Two integration bugs found and
+fixed by testing: mmproj filename, and the actuation contract (driver pixel
+rung is click/type_text with x,y in window-local screenshot pixels — no mouse
+tool). Total pixel-lane action cost ~1.3s warm.
