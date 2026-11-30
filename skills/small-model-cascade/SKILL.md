@@ -73,3 +73,5 @@ python evals/vlm_sidekick_probe.py --llama-server <llama-server.exe> \
   --mmproj D:\cua-s1-models\Holo1.5-3B-GGUF\Holo1.5-3B.mmproj-Q8_0.gguf \
   --screenshot <form.png> --out <outdir>
 ```
+
+Measured negative: Microsoft Florence-2-base-ft scores 0/3 on GUI phrase grounding (degenerates to whole image; natural-image training does not transfer to screens) and needs pinned transformers 4.x. See `evals/results/vlm-headtohead/NANO-AND-FLORENCE.md`.
