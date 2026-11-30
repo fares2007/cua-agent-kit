@@ -1339,6 +1339,21 @@ def driver_version(driver: str) -> str:
 
 
 def _default_driver_path() -> str:
+    """Resolve through tools/resolve.py: explicit env, machine config
+    (~/.cua-agent-kit.json), PATH, then standard install dirs. The kit's
+    machine config points at the fork build — without it, a driverless run
+    silently tests the *official* installed driver, which lacks every fork
+    fix and produces exactly the failures the fork exists to prevent. That
+    misresolution cost a full false-regression investigation (2026-11-30)."""
+    tools_dir = str(Path(__file__).resolve().parent.parent / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    try:
+        import resolve
+
+        return resolve.resolve_driver()
+    except Exception:
+        pass
     env_driver = os.environ.get("CUA_DRIVER")
     if env_driver:
         return env_driver
