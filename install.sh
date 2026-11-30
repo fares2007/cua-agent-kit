@@ -8,11 +8,12 @@ SKIP_DRIVER_INSTALL=0
 NO_SKILLS=0
 DRIVER_PATH=""
 AGENTS=""
+HYBRID_SKILLS=""
 SUPPORTED="antigravity claude codex cursor gemini devin"
 
 usage() {
   cat <<USAGE
-Usage: ./install.sh [--dry-run] [--agents a,b] [--driver-path PATH] [--skip-driver-install] [--no-skills]
+Usage: ./install.sh [--dry-run] [--agents a,b] [--hybrid-skills a,b|all] [--driver-path PATH] [--skip-driver-install] [--no-skills]
 Agents: antigravity, claude, codex, cursor, gemini, devin. Default: detect installed agents.
 USAGE
 }
@@ -24,6 +25,7 @@ while [ "$#" -gt 0 ]; do
     --no-skills) NO_SKILLS=1 ;;
     --driver-path) DRIVER_PATH="${2:?missing path}"; shift ;;
     --agents) AGENTS="${2:?missing agents}"; shift ;;
+    --hybrid-skills) HYBRID_SKILLS="${2:?missing hybrid skills}"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -44,15 +46,91 @@ resolve_driver() {
   return 1
 }
 
+install_driver_from_github() {
+  local os_name arch_name
+  case "$(uname -s)" in
+    Darwin) os_name="darwin" ;;
+    Linux) os_name="linux" ;;
+    *) echo "unsupported OS for GitHub fallback: $(uname -s)" >&2; return 1 ;;
+  esac
+  case "$(uname -m)" in
+    arm64|aarch64) arch_name="arm64" ;;
+    x86_64|amd64) arch_name="x86_64" ;;
+    *) echo "unsupported arch for GitHub fallback: $(uname -m)" >&2; return 1 ;;
+  esac
+  python3 - "$os_name" "$arch_name" "$HOME/.cua-driver/bin" <<'PY'
+import json
+import os
+import re
+import shutil
+import stat
+import tarfile
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+import sys
+
+os_name, arch_name, dest_dir = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+req = urllib.request.Request(
+    "https://api.github.com/repos/trycua/cua/releases?per_page=30",
+    headers={"User-Agent": "cua-agent-kit-installer"},
+)
+with urllib.request.urlopen(req, timeout=30) as resp:
+    releases = json.loads(resp.read().decode("utf-8"))
+
+pattern = re.compile(rf"cua-driver-rs-.*-{re.escape(os_name)}-{re.escape(arch_name)}-binary\.(zip|tar\.gz|tgz)$")
+chosen = None
+for rel in releases:
+    tag = str(rel.get("tag_name") or "")
+    if not tag.startswith("cua-driver-rs-v") or tag.startswith("nightly-"):
+        continue
+    for asset in rel.get("assets") or []:
+        name = str(asset.get("name") or "")
+        if pattern.search(name):
+            chosen = (tag, name, str(asset.get("browser_download_url") or ""))
+            break
+    if chosen:
+        break
+
+if not chosen:
+    raise SystemExit(f"no matching {os_name}-{arch_name} cua-driver release found on trycua/cua")
+
+tag, name, url = chosen
+dest_dir.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory() as tmp:
+    archive = Path(tmp) / name
+    dl_req = urllib.request.Request(url, headers={"User-Agent": "cua-agent-kit-installer"})
+    with urllib.request.urlopen(dl_req, timeout=120) as resp:
+        archive.write_bytes(resp.read())
+    if name.endswith(".zip"):
+        with zipfile.ZipFile(archive) as zf:
+            zf.extractall(tmp)
+    else:
+        with tarfile.open(archive) as tf:
+            tf.extractall(tmp)
+    binary = next((p for p in Path(tmp).rglob("cua-driver") if p.is_file()), None)
+    if binary is None:
+        raise SystemExit(f"cua-driver binary missing from {name}")
+    target = dest_dir / "cua-driver"
+    shutil.copy2(binary, target)
+    target.chmod(target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+print(f"installed cua-driver ({tag}) to {dest_dir / 'cua-driver'}")
+PY
+}
+
 if ! DRIVER="$(resolve_driver)"; then
   if [ "$SKIP_DRIVER_INSTALL" = 1 ]; then
     echo "cua-driver not found and --skip-driver-install was set" >&2; exit 1
   fi
   if [ "$DRY_RUN" = 1 ]; then
-    plan "would install cua-driver with the official shell installer"
+    plan "would install cua-driver with the official shell installer (fallback: trycua/cua GitHub releases)"
     DRIVER="/path/to/cua-driver"
   else
-    /bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)"
+    if ! /bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)"; then
+      echo "official cua.ai installer failed; falling back to trycua/cua GitHub releases" >&2
+      install_driver_from_github
+    fi
     DRIVER="$(resolve_driver)" || { echo "installer finished but cua-driver was not found" >&2; exit 1; }
   fi
 fi
@@ -70,7 +148,7 @@ if [ -z "$AGENTS" ]; then
   [ -n "$AGENTS" ] || AGENTS="antigravity,claude,codex,cursor,gemini"
 fi
 
-python3 - "$KIT_ROOT" "$DRIVER" "$AGENTS" "$DRY_RUN" "$NO_SKILLS" <<'PY'
+python3 - "$KIT_ROOT" "$DRIVER" "$AGENTS" "$DRY_RUN" "$NO_SKILLS" "$HYBRID_SKILLS" <<'PY'
 import json
 import os
 import re
@@ -88,10 +166,25 @@ for item in sys.argv[3].split(','):
         agents.append(item)
 dry_run = sys.argv[4] == "1"
 no_skills = sys.argv[5] == "1"
+hybrid_raw = [x.strip().lower() for x in sys.argv[6].split(',') if x.strip()]
 supported = {"antigravity", "claude", "codex", "cursor", "gemini", "devin"}
 invalid = sorted(set(agents) - supported)
 if invalid:
     raise SystemExit(f"unsupported agent(s): {', '.join(invalid)}")
+hybrid_root = kit / "skills" / "hybrid"
+available_hybrid = sorted(p.name.lower() for p in hybrid_root.iterdir() if p.is_dir()) if hybrid_root.exists() else []
+if not hybrid_raw:
+    selected_hybrid = []
+elif "all" in hybrid_raw:
+    selected_hybrid = available_hybrid
+else:
+    bad_hybrid = sorted(set(hybrid_raw) - set(available_hybrid))
+    if bad_hybrid:
+        raise SystemExit(f"unsupported hybrid skill(s): {', '.join(bad_hybrid)}. Valid: {', '.join(available_hybrid)}, all")
+    selected_hybrid = []
+    for item in hybrid_raw:
+        if item not in selected_hybrid:
+            selected_hybrid.append(item)
 home = Path.home()
 changes = []
 manual = []
@@ -190,15 +283,23 @@ for agent in agents:
     elif agent == "devin":
         manual.append(f"Devin: not writing {home / '.config' / 'devin' / 'config.json'} because the schema could not be verified without running devin CLI. Add command {driver!r} with args ['mcp'] using your Devin version's documented MCP syntax.")
 
+def install_skill_bundle(skills_root: Path) -> None:
+    copy_skill(skills_root / "cua-computer-use")
+    copy_skill(skills_root / "hybrid-chromium-browser", source_rel="hybrid/chromium-browser")
+    copy_skill(skills_root / "small-model-cascade")
+    for app in selected_hybrid:
+        if app == "chromium-browser":
+            continue
+        copy_skill(skills_root / f"hybrid-{app}", source_rel=f"hybrid/{app}")
+
+
 if not no_skills:
     if "claude" in agents:
-        copy_skill(home / ".claude" / "skills" / "cua-computer-use")
-        copy_skill(home / ".claude" / "skills" / "hybrid-chromium-browser", source_rel="hybrid/chromium-browser")
-        copy_skill(home / ".claude" / "skills" / "small-model-cascade")
+        install_skill_bundle(home / ".claude" / "skills")
+    if "antigravity" in agents:
+        install_skill_bundle(home / ".gemini" / "config" / "skills")
     if any(a in agents for a in ("antigravity", "codex", "gemini", "devin")):
-        copy_skill(home / ".agents" / "skills" / "cua-computer-use")
-        copy_skill(home / ".agents" / "skills" / "hybrid-chromium-browser", source_rel="hybrid/chromium-browser")
-        copy_skill(home / ".agents" / "skills" / "small-model-cascade")
+        install_skill_bundle(home / ".agents" / "skills")
     if "cursor" in agents:
         dest = home / ".cursor" / "rules" / "cua-computer-use.mdc"
         body = (kit / "rules" / "AGENTS.md").read_text(encoding="utf-8")
@@ -213,11 +314,13 @@ if not no_skills:
             dest.write_text(text, encoding="utf-8")
             changes.append(f"cursor rule: {dest}")
 
-agent_browser = shutil.which("agent-browser")
+agent_browser = shutil.which("agent-browser") or (
+    str(home / ".local" / "bin" / "agent-browser") if (home / ".local" / "bin" / "agent-browser").is_file() else None
+)
 if agent_browser:
     print(f"browser lane: agent-browser detected at {agent_browser} (winner for DOM/page work; use cua-driver for exact-window/browser chrome)")
 else:
-    manual.append("Optional browser lane: install agent-browser 0.43.0 or newer (for example 'npm install -g agent-browser@0.43.0' and then 'agent-browser install') for DOM/page work. cua-driver remains installed for exact-window browser control.")
+    manual.append("Optional browser lane: install agent-browser 0.43.0 or newer (for example 'npm install -g agent-browser@0.43.0 && agent-browser install', or standalone release binaries from https://github.com/vercel-labs/agent-browser/releases/latest) for DOM/page work. cua-driver remains installed for exact-window browser control.")
 cascade_tool = kit / "tools" / "cascade_form.py"
 if cascade_tool.exists():
     print("cascade tool: tools/cascade_form.py present (two-phase form filling; needs torch + cua-s1-forms checkpoint + agent-browser; see skills/small-model-cascade)")

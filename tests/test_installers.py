@@ -46,6 +46,28 @@ def run_powershell_installer(home: Path, *args: str) -> subprocess.CompletedProc
     )
 
 
+def create_dummy_driver(directory: Path) -> Path:
+    exe = directory / "cua-driver.exe"
+    if exe.exists():
+        return exe
+    cs = (
+        'public class Program { public static void Main() { System.Console.WriteLine("cua-driver 0.0-test"); } }'
+    )
+    subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-Command",
+            f"Add-Type -TypeDefinition '{cs}' -OutputAssembly '{exe}' -OutputType ConsoleApplication",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    return exe
+
+
 @unittest.skipUnless(WINDOWS, "PowerShell installer tests are Windows-only")
 class PowerShellInstallerTests(unittest.TestCase):
     def test_dry_run_writes_nothing(self) -> None:
@@ -85,6 +107,87 @@ class PowerShellInstallerTests(unittest.TestCase):
             backups_after_first = list(home.rglob("*.bak-*"))
 
             second = run_powershell_installer(home, "-SkipDriverInstall", "-Agents", "claude,codex,cursor")
+            self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+            self.assertIn("unchanged:", second.stdout)
+            self.assertEqual(list(home.rglob("*.bak-*")), backups_after_first)
+
+    def test_empty_and_whitespace_mcp_config_merges_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as name, tempfile.TemporaryDirectory() as bindir:
+            home = Path(name)
+            driver = create_dummy_driver(Path(bindir))
+            agy_cfg = home / ".gemini" / "config" / "mcp_config.json"
+            agy_cfg.parent.mkdir(parents=True, exist_ok=True)
+            agy_cfg.write_text("", encoding="utf-8")
+            claude_cfg = home / ".claude.json"
+            claude_cfg.write_text("   \r\n  ", encoding="utf-8")
+
+            result = run_powershell_installer(
+                home,
+                "-DriverPath",
+                str(driver),
+                "-Agents",
+                "antigravity,claude",
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            agy_data = json.loads(agy_cfg.read_text(encoding="utf-8"))
+            claude_data = json.loads(claude_cfg.read_text(encoding="utf-8"))
+            self.assertEqual(agy_data["mcpServers"]["cua-driver"]["args"], ["mcp"])
+            self.assertEqual(claude_data["mcpServers"]["cua-driver"]["args"], ["mcp"])
+            self.assertGreaterEqual(len(list(home.rglob("*.bak-*"))), 2)
+
+    def test_non_object_json_config_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as name, tempfile.TemporaryDirectory() as bindir:
+            home = Path(name)
+            driver = create_dummy_driver(Path(bindir))
+            agy_cfg = home / ".gemini" / "config" / "mcp_config.json"
+            agy_cfg.parent.mkdir(parents=True, exist_ok=True)
+            agy_cfg.write_text("[]", encoding="utf-8")
+
+            result = run_powershell_installer(
+                home,
+                "-DriverPath",
+                str(driver),
+                "-Agents",
+                "antigravity",
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("refusing to merge non-object JSON", result.stdout + result.stderr)
+            self.assertEqual(agy_cfg.read_text(encoding="utf-8"), "[]")
+
+    def test_antigravity_installs_global_skills_and_hybrid_skills(self) -> None:
+        with tempfile.TemporaryDirectory() as name, tempfile.TemporaryDirectory() as bindir:
+            home = Path(name)
+            driver = create_dummy_driver(Path(bindir))
+            first = run_powershell_installer(
+                home,
+                "-DriverPath",
+                str(driver),
+                "-Agents",
+                "antigravity",
+                "-HybridSkills",
+                "fusion360,excel",
+            )
+            self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            for skill in (
+                "cua-computer-use",
+                "hybrid-chromium-browser",
+                "small-model-cascade",
+                "hybrid-fusion360",
+                "hybrid-excel",
+            ):
+                self.assertTrue((home / ".gemini" / "config" / "skills" / skill / "SKILL.md").exists(), skill)
+                self.assertTrue((home / ".agents" / "skills" / skill / "SKILL.md").exists(), skill)
+            backups_after_first = list(home.rglob("*.bak-*"))
+
+            second = run_powershell_installer(
+                home,
+                "-DriverPath",
+                str(driver),
+                "-Agents",
+                "antigravity",
+                "-HybridSkills",
+                "fusion360,excel",
+            )
             self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
             self.assertIn("unchanged:", second.stdout)
             self.assertEqual(list(home.rglob("*.bak-*")), backups_after_first)
