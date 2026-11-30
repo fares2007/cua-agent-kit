@@ -1,0 +1,47 @@
+# V3 optimization measurements — O1/O6 baseline evidence
+
+## O1 latency profile (warmup-controlled, interleaved, medians of 4)
+
+| operation | median | notes |
+|---|---|---|
+| get_window_state WITH screenshot | **318ms** | flat cost regardless of skeleton vs full detail |
+| get_window_state tree-only | **44ms** | same window |
+| click (element token) | ~65ms | already fast — no driver work needed |
+| type_text | ~31ms | already fast |
+
+**Screenshot capture is THE latency cost: ~274ms flat per capture.** Strong
+circumstantial hypothesis for the driver-level fix: modern XAML/DirectComposition
+windows fail the PrintWindow path (black sentinel), so every capture re-runs the
+full fallback chain (PrintWindow -> black detection -> WGC attempt -> screen-region
+BitBlt) with no caching of the working method per window. Fix direction: cache the
+capture method decision per HWND; investigate before/after with the same harness.
+
+**Inversion vs expectation: actions are fast, READS are slow.** Optimization
+leverage is (a) don't capture what you don't need (usage + skill policy — shipped),
+(b) capture-method caching (driver work, specced above).
+
+## O6 response composition
+
+Default Notepad read: content 2,365B + structuredContent 2,858B — near-total
+duplication on the wire (~55%). Caveat recorded: whether this costs model tokens
+depends on what the harness forwards to the model (most forward content[] only);
+the dedup fix is deprioritized behind latency work pending evidence of real
+harness forwarding cost.
+
+## O2 second independent eval (GPT-6.2-sol, post-skill-fixes)
+
+Still 6/10 but for sharper reasons: ALL documented guidance was absorbed (PID
+diffing, drill, verify_state, menu cleanup, ownership conservatism). Remaining
+blockers are driver-level, now precisely specced:
+1. Paint canvas background drag: posts fine (synthetic-pen injection path already
+   exists for drop-prone surfaces) yet no stroke lands — needs a dedicated
+   debugging session with instrumentation, NOT a blind patch. Analysis: blanket
+   canvas refusal is wrong (chrome clicks in the same windows DO work); the
+   honest fix direction is verification-aware escalation messaging.
+2. `screenshot_context_missing` message leads with a resize red herring instead
+   of the common case (tree-only reads) — patch prepared, pending rebuild batch.
+3. Drag next_call advice (drop/Move-control semantics) misleads for canvas strokes.
+4. SkyLight parenthetical noise in every list_windows result — patch prepared.
+
+Driver rebuild batch deferred to next session: compile cycle exceeds remaining
+session budget; patches are specced in STATE.md.
